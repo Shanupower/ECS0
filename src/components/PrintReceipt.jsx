@@ -136,7 +136,8 @@ export default function PrintReceipt({ data = {} }) {
     fd_women_bonus: normalized.fd_women_bonus,
     fd_renewal_bonus: normalized.fd_renewal_bonus,
     fd_tds_applicable: normalized.fd_tds_applicable,
-    fd_form_15g_15h: normalized.fd_form_15g_15h,
+    fd_form_121: normalized.fd_form_121 ?? normalized.fd_form_15g_15h,
+    fd_form_15g_15h: normalized.fd_form_121 ?? normalized.fd_form_15g_15h,
     fd_application_number: normalized.fd_application_number,
     fd_transaction_type: normalized.fd_transaction_type,
     fd_renewal_investment_type: normalized.fd_renewal_investment_type,
@@ -154,6 +155,8 @@ export default function PrintReceipt({ data = {} }) {
     bond_transaction_type: normalized.bond_transaction_type,
     bond_number_of_units: normalized.bond_number_of_units,
     bond_application_number: normalized.bond_application_number,
+    bond_form_121: normalized.bond_form_121 ?? normalized.bond_form_15g_15h,
+    bond_form_15g_15h: normalized.bond_form_121 ?? normalized.bond_form_15g_15h,
 
     // Insurance
     insurance_issuer_key: normalized.insurance_issuer_key,

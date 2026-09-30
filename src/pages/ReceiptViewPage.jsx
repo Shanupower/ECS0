@@ -6,6 +6,7 @@ import { useAppConfig } from '../context/AppConfigContext'
 import { api } from '../api'
 import { getCategoryDisplayName, getReceiptProductCategoryLabel } from '../utils/categoryMapping'
 import { normalizeReceiptFields } from '../utils/receiptNormalizer'
+import { effectiveInvestmentAmountForReceipt } from '../utils/receiptAmount'
 import RelatedTasks from './tasks/RelatedTasks'
 import { useToast } from '../components/ui'
 import {
@@ -441,7 +442,7 @@ export default function ReceiptViewPage() {
     from: receipt.from_text,
     to: receipt.to_text,
     unitsOrAmount: receipt.units_or_amount,
-    investmentAmount: receipt.investment_amount,
+    investmentAmount: effectiveInvestmentAmountForReceipt(receipt) ?? receipt.investment_amount,
     period_installments: receipt.period_installments,
     installments_count: receipt.installments_count,
     from_text: receipt.from_text,
@@ -526,7 +527,8 @@ export default function ReceiptViewPage() {
     fd_women_bonus: receipt.fd_women_bonus,
     fd_renewal_bonus: receipt.fd_renewal_bonus,
     fd_tds_applicable: receipt.fd_tds_applicable,
-    fd_form_15g_15h: receipt.fd_form_15g_15h,
+    fd_form_121: receipt.fd_form_121 ?? receipt.fd_form_15g_15h,
+    fd_form_15g_15h: receipt.fd_form_121 ?? receipt.fd_form_15g_15h,
     fd_application_number: receipt.fd_application_number,
     fd_transaction_type: receipt.fd_transaction_type,
     fd_renewal_investment_type: receipt.fd_renewal_investment_type,
@@ -546,7 +548,8 @@ export default function ReceiptViewPage() {
     bond_transaction_type: receipt.bond_transaction_type,
     bond_number_of_units: receipt.bond_number_of_units,
     bond_application_number: receipt.bond_application_number,
-    bond_form_15g_15h: receipt.bond_form_15g_15h,
+    bond_form_121: receipt.bond_form_121 ?? receipt.bond_form_15g_15h,
+    bond_form_15g_15h: receipt.bond_form_121 ?? receipt.bond_form_15g_15h,
     renewal_due_date: receipt.renewal_due_date,
 
     // Insurance
@@ -564,17 +567,26 @@ export default function ReceiptViewPage() {
     insurance_maturity_date: receipt.insurance_maturity_date,
   }
 
-  // For MF Switch Over: show "FROM → TO" scheme; otherwise scheme name as-is
+  // For MF Switch Over / STP: show "FROM → TO" scheme; otherwise scheme name as-is
   const getDisplaySchemeName = (r) => {
     if (!r) return ''
     if (r.product_category !== 'MF') return r.schemeName || r.scheme_name || ''
     const txnType = (r.txn_type || '').toLowerCase()
     const isSwitchOver = txnType.includes('switch') || !!r.switch_to_scheme_name
-    if (!isSwitchOver) return r.schemeName || r.scheme_name || ''
-    const fromName = r.switch_from_scheme_name || r.scheme_name || r.schemeName
-    const toName = r.switch_to_scheme_name || r.scheme_name || r.schemeName
-    if (fromName && toName && fromName !== toName) return `${fromName} → ${toName}`
-    return toName || fromName || r.schemeName || r.scheme_name || ''
+    if (isSwitchOver) {
+      const fromName = r.switch_from_scheme_name || r.scheme_name || r.schemeName
+      const toName = r.switch_to_scheme_name || r.scheme_name || r.schemeName
+      if (fromName && toName && fromName !== toName) return `${fromName} → ${toName}`
+      return toName || fromName || r.schemeName || r.scheme_name || ''
+    }
+    const isStp = txnType.includes('stp') || !!r.stp_target_scheme_name
+    if (isStp) {
+      const fromName = r.scheme_name || r.schemeName
+      const toName = r.stp_target_scheme_name
+      if (fromName && toName && fromName !== toName) return `${fromName} → ${toName}`
+      return toName || fromName || r.schemeName || r.scheme_name || ''
+    }
+    return r.schemeName || r.scheme_name || ''
   }
   const displaySchemeName = getDisplaySchemeName(transformedReceipt)
 

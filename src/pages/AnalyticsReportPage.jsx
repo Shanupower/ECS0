@@ -2,8 +2,10 @@ import * as React from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { createColumnHelper } from '@tanstack/react-table'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from '../components/ui/Toast.jsx'
 import { api } from '../api'
 import { ReportShell, ReportDataTable } from '../features/analytics/components/ReportShell.jsx'
+import { ReportPagination } from '../features/analytics/components/ReportPagination.jsx'
 import { ReportFilterBar } from '../features/analytics/components/ReportFilterBar.jsx'
 import { getReportMeta, getInitialReportFilters, RECEIPT_ERROR_TYPE_LABELS } from '../features/analytics/report-meta.js'
 import { Button } from '../components/ui/Button.jsx'
@@ -71,10 +73,32 @@ function formatReportDate(value) {
   if (value == null || value === '') return '—'
   const raw = String(value).trim()
   if (!raw) return '—'
-  const d = new Date(raw.includes('T') ? raw : `${raw}T12:00:00`)
+  const num = typeof value === 'number' ? value : (Number(raw) && !isNaN(Number(raw)) ? Number(raw) : null)
+  const d = num != null ? new Date(num) : new Date(raw.includes('T') ? raw : `${raw}T12:00:00`)
   if (Number.isNaN(d.getTime())) return raw
   try {
     return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  } catch {
+    return raw
+  }
+}
+
+function formatReportDateTime(value) {
+  if (value == null || value === '') return '—'
+  const raw = String(value).trim()
+  if (!raw) return '—'
+  const num = typeof value === 'number' ? value : (Number(raw) && !isNaN(Number(raw)) ? Number(raw) : null)
+  const d = num != null ? new Date(num) : new Date(raw.includes('T') ? raw : `${raw}T12:00:00`)
+  if (Number.isNaN(d.getTime())) return raw
+  try {
+    return d.toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    })
   } catch {
     return raw
   }
@@ -85,28 +109,23 @@ function formatReportCell(value) {
   return String(value)
 }
 
-function ServerPager({ page, pageSize, total, onChange }) {
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+function ServerPager({
+  page,
+  pageSize = 25,
+  total = 0,
+  onChange,
+  onPageSizeChange,
+  pageSizeOptions = [25, 50, 100, 200]
+}) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--dashboard-muted)]">
-      <span>
-        Page {page} / {totalPages} — {total} rows
-      </span>
-      <div className="flex gap-2">
-        <Button type="button" variant="secondary" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>
-          Previous
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={page >= totalPages}
-          onClick={() => onChange(page + 1)}
-        >
-          Next
-        </Button>
-      </div>
-    </div>
+    <ReportPagination
+      page={page}
+      pageSize={pageSize}
+      total={total}
+      onChange={onChange}
+      onPageSizeChange={onPageSizeChange}
+      pageSizeOptions={pageSizeOptions}
+    />
   )
 }
 
@@ -115,6 +134,7 @@ const AGGREGATE_TOTAL_FIELDS = ['applications', 'amount', 'collection_credit', '
 const SERVER_PAGED_SLUGS = new Set([
   'mis-transactions',
   'product-detail',
+  'nfo-report',
   'sip-report',
   'fd-maturity',
   'pending-receipts',
@@ -125,7 +145,10 @@ const SERVER_PAGED_SLUGS = new Set([
   'user-role-access'
 ])
 
-function isServerPaged(reportSlug, groupBy) {
+function isServerPaged(reportSlug, groupBy, viewMode) {
+  if (reportSlug === 'nfo-report') {
+    return viewMode === 'transactions' || viewMode === 'detail'
+  }
   return SERVER_PAGED_SLUGS.has(reportSlug) && !(reportSlug === 'mis-transactions' && groupBy)
 }
 
@@ -152,6 +175,9 @@ function getReportTotalFields(slug, groupBy) {
   }
   if (slug === 'mf-fund' || slug === 'category-summary') {
     return AGGREGATE_TOTAL_FIELDS
+  }
+  if (slug === 'nfo-report') {
+    return ['applications', 'amount', 'investment_amount', 'collection_credit', 'incentive_amount', 'incentive_paid']
   }
   if (slug === 'product-detail') return ['amount', 'collection_credit', 'incentive_amount']
   if (slug === 'pending-receipts') return ['amount']
@@ -313,6 +339,28 @@ export default function AnalyticsReportPage() {
   const reportSlug = React.useMemo(() => resolveReportSlug(slug, registryReports), [slug, registryReports])
   const navigate = useNavigate()
   const { token, user } = useAuth()
+  const isAdmin = user?.role === 'admin'
+  const toast = useToast()
+  const [verifyingId, setVerifyingId] = React.useState(null)
+
+  const handleToggleVerify = async (receiptId, verified) => {
+    if (!token || !receiptId) return
+    try {
+      setVerifyingId(receiptId)
+      await api.verifyReceiptDuplicate(token, receiptId, verified)
+      toast.success(
+        verified
+          ? 'Receipt marked as verified non-duplicate'
+          : 'Verification status reverted'
+      )
+      setFetchNonce((n) => n + 1)
+    } catch (error) {
+      console.error('Failed to toggle verification:', error)
+      toast.error(error.message || 'Failed to update verification status')
+    } finally {
+      setVerifyingId(null)
+    }
+  }
   const meta = React.useMemo(() => getReportMeta(reportSlug), [reportSlug])
   const isAdminReport = meta.filterProfile === 'adminUsers'
   const [scope, setScope] = React.useState(() => resolveAnalyticsScope(null, user?.role))
@@ -330,12 +378,14 @@ export default function AnalyticsReportPage() {
   /** Filters sent to report APIs — updated on Apply, Reset, and initial load. */
   const [appliedF, setAppliedF] = React.useState(defaults)
   const [page, setPage] = React.useState(1)
+  const [pageSize, setPageSize] = React.useState(25)
   /** Bumps when user clicks Apply so we refetch even if `appliedF` and `page` are unchanged. */
   const [fetchNonce, setFetchNonce] = React.useState(0)
   const [loading, setLoading] = React.useState(false)
   const [err, setErr] = React.useState('')
   const [payload, setPayload] = React.useState(null)
   const [customerListPage, setCustomerListPage] = React.useState(1)
+  const [customerListPageSize, setCustomerListPageSize] = React.useState(50)
   const [customerList, setCustomerList] = React.useState(null)
   const [listLoading, setListLoading] = React.useState(false)
   const [users, setUsers] = React.useState([])
@@ -407,10 +457,11 @@ export default function AnalyticsReportPage() {
     }
     let cancelled = false
     setSchemeCategoriesLoading(true)
+    const optsQuery = reportSlug === 'nfo-report' ? { is_nfo: 'true' } : {}
     Promise.all([
       api.listUsers(token).catch(() => []),
       api.listBranches(token, { includeInactive: '1' }).catch(() => []),
-      api.reportsFilterOptions(token).catch(() => ({ scheme_categories: [], issuer_names: [], scheme_names: [] }))
+      api.reportsFilterOptions(token, optsQuery).catch(() => ({ scheme_categories: [], issuer_names: [], scheme_names: [] }))
     ])
       .then(([usersRes, branchesRes, filterOpts]) => {
         if (cancelled) return
@@ -442,6 +493,37 @@ export default function AnalyticsReportPage() {
       cancelled = true
     }
   }, [token, reportSlug])
+
+  React.useEffect(() => {
+    if (reportSlug !== 'nfo-report' || !token) return
+    let cancelled = false
+    const selectedIssuers = (f.issuerNames || []).filter(Boolean)
+    const filterQuery = { is_nfo: 'true' }
+    if (selectedIssuers.length) filterQuery.issuer_names = selectedIssuers.join(',')
+
+    api
+      .reportsFilterOptions(token, filterQuery)
+      .then((filterOpts) => {
+        if (cancelled) return
+        const nextIssuers = Array.isArray(filterOpts?.issuer_names) ? filterOpts.issuer_names : []
+        const nextSchemes = Array.isArray(filterOpts?.scheme_names) ? filterOpts.scheme_names : []
+        setIssuerNames(nextIssuers)
+        setSchemeNames(nextSchemes)
+        setF((prev) => ({
+          ...prev,
+          schemeNames: (prev.schemeNames || []).filter((name) => nextSchemes.includes(name))
+        }))
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIssuerNames([])
+          setSchemeNames([])
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [reportSlug, token, f.issuerNames])
 
   React.useEffect(() => {
     if (reportSlug !== 'product-detail' || !token) return
@@ -539,7 +621,7 @@ export default function AnalyticsReportPage() {
         const skipCount = customerListPage > 1 && customerList?.total != null
         const listQ = filtersToCustomerListQuery(
           { ...appliedF, customerSearch: debouncedCustomerSearch },
-          { customerPage: customerListPage, skipCount, ...queryOpts }
+          { customerPage: customerListPage, customerPageSize: customerListPageSize, skipCount, ...queryOpts }
         )
         const listData = await api.reportsCustomerDetailCustomers(token, listQ)
         if (!cancelled) {
@@ -558,7 +640,7 @@ export default function AnalyticsReportPage() {
     return () => {
       cancelled = true
     }
-  }, [token, reportSlug, appliedF, customerListPage, fetchNonce, debouncedCustomerSearch])
+  }, [token, reportSlug, appliedF, customerListPage, customerListPageSize, fetchNonce, debouncedCustomerSearch])
 
   React.useEffect(() => {
     if (!token || !reportSlug) return
@@ -570,7 +652,7 @@ export default function AnalyticsReportPage() {
         setErr('')
         try {
           if (canRunCustomerDetailReport(appliedF)) {
-            const q = filtersToReportQuery(appliedF, { page, pageSize: 25, ...queryOpts })
+            const q = filtersToReportQuery(appliedF, { page, pageSize, ...queryOpts })
             const data = await api.reportsCustomerDetail(token, q)
             if (!cancelled) setPayload(data)
           } else if (!cancelled) {
@@ -596,7 +678,7 @@ export default function AnalyticsReportPage() {
             `Unknown report "${normalizeReportSlug(slug) || slug}". Redeploy the frontend if this report was recently added.`
           )
         }
-        const q = filtersToReportQuery(appliedF, { page, pageSize: 25, ...queryOpts })
+        const q = filtersToReportQuery(appliedF, { page, pageSize, ...queryOpts })
         const data = await fetchReportBySlug(token, reportSlug, q)
         if (!cancelled) setPayload(data)
       } catch (e) {
@@ -608,7 +690,7 @@ export default function AnalyticsReportPage() {
     return () => {
       cancelled = true
     }
-  }, [token, reportSlug, appliedF, page, fetchNonce])
+  }, [token, reportSlug, appliedF, page, pageSize, fetchNonce])
 
   const exportReport = (format) => {
     if (reportSlug === 'customer-detail' && !canRunCustomerDetailReport(appliedF)) {
@@ -892,9 +974,14 @@ export default function AnalyticsReportPage() {
                 </div>
                 <ServerPager
                   page={customerListPage}
-                  pageSize={customerList.page_size || 50}
+                  pageSize={customerListPageSize}
                   total={customerList.total || 0}
                   onChange={setCustomerListPage}
+                  onPageSizeChange={(newSize) => {
+                    setCustomerListPageSize(newSize)
+                    setCustomerListPage(1)
+                  }}
+                  pageSizeOptions={[25, 50, 100, 200]}
                 />
               </>
             )}
@@ -961,13 +1048,22 @@ export default function AnalyticsReportPage() {
               <ReportDataTable
                 columns={txnColumns}
                 data={txnRows}
-                pageSize={25}
+                pageSize={pageSize}
                 totalRows={txnTotalRows}
                 formatTotalValue={formatReportTotalValue}
                 manualPagination={isServerPaged(reportSlug)}
               />
               {isServerPaged(reportSlug) && (
-                <ServerPager page={page} pageSize={25} total={txnTotal} onChange={setPage} />
+                <ServerPager
+                  page={page}
+                  pageSize={pageSize}
+                  total={txnTotal}
+                  onChange={setPage}
+                  onPageSizeChange={(newSize) => {
+                    setPageSize(newSize)
+                    setPage(1)
+                  }}
+                />
               )}
             </div>
           </div>
@@ -1172,6 +1268,7 @@ export default function AnalyticsReportPage() {
       : rawRows
   const total = payload?.total ?? rawRows.length
   const groupBy = payload?.group_by
+  const nfoViewMode = payload?.view_mode || appliedF.viewMode || 'summary'
 
   const ch = createColumnHelper()
   let columns = []
@@ -1246,7 +1343,6 @@ export default function AnalyticsReportPage() {
           header: 'Incentive',
           cell: (c) => (c.getValue() == null ? '—' : formatMoney(c.getValue()))
         }),
-        ch.accessor('application_number', { header: 'Application #' }),
         ch.accessor('emp_code', { header: 'RM' }),
         ch.accessor('product_category', { header: 'Product', cell: (c) => formatProductCategory(c.getValue()) }),
         ch.accessor('status', { header: 'Status' })
@@ -1263,10 +1359,72 @@ export default function AnalyticsReportPage() {
         cell: (c) => (c.getValue() == null ? '—' : formatMoney(c.getValue()))
       })
     ]
+  } else if (reportSlug === 'nfo-report') {
+    const mode = payload?.view_mode || appliedF.viewMode || 'summary'
+    if (mode === 'transactions' || mode === 'detail') {
+      columns = [
+        ch.accessor('date', { header: 'Date', cell: (c) => formatReportDate(c.getValue()) }),
+        ch.accessor('receipt_number', { header: 'Receipt' }),
+        ch.accessor('investor_name', { header: 'Investor Name' }),
+        ch.accessor('pan', { header: 'PAN' }),
+        ch.accessor('mobile', { header: 'Mobile' }),
+        ch.accessor('issuer', { header: 'AMC' }),
+        ch.accessor('scheme_name', { header: 'NFO Scheme Name' }),
+        ch.accessor('transaction_type', { header: 'Type' }),
+        ch.accessor('investment_amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
+        ch.accessor('collection_credit', { header: 'CC', cell: (c) => formatMoney(c.getValue()) }),
+        ch.accessor('incentive_paid', {
+          header: 'SI',
+          cell: (c) => (c.getValue() == null ? '—' : formatMoney(c.getValue()))
+        }),
+        ch.accessor('payment_mode', { header: 'Payment Mode' }),
+        ch.accessor('branch', { header: 'Branch' }),
+        ch.accessor('rm_name', { header: 'RM' }),
+        ch.accessor('status', { header: 'Status' })
+      ]
+    } else if (mode === 'rm_leaderboard' || mode === 'rm') {
+      columns = [
+        ch.accessor('rm_name', { header: 'Relationship Manager' }),
+        ch.accessor('branch', { header: 'Branch' }),
+        ch.accessor('schemes_count', { header: 'NFO Schemes' }),
+        ch.accessor('applications', { header: 'Applications' }),
+        ch.accessor('amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
+        ch.accessor('collection_credit', { header: 'CC', cell: (c) => formatMoney(c.getValue()) }),
+        ch.accessor('incentive_amount', {
+          header: 'SI',
+          cell: (c) => (c.getValue() == null ? '—' : formatMoney(c.getValue()))
+        })
+      ]
+    } else if (mode === 'branch_leaderboard' || mode === 'branch') {
+      columns = [
+        ch.accessor('branch_name', { header: 'Branch' }),
+        ch.accessor('schemes_count', { header: 'NFO Schemes' }),
+        ch.accessor('applications', { header: 'Applications' }),
+        ch.accessor('amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
+        ch.accessor('collection_credit', { header: 'CC', cell: (c) => formatMoney(c.getValue()) }),
+        ch.accessor('incentive_amount', {
+          header: 'SI',
+          cell: (c) => (c.getValue() == null ? '—' : formatMoney(c.getValue()))
+        })
+      ]
+    } else {
+      // Summary / Fund-wise
+      columns = [
+                ch.accessor('issuer_name', { header: 'AMC' }),
+        ch.accessor('fund_name', { header: 'NFO Scheme Name' }),
+        ch.accessor('applications', { header: 'Applications' }),
+        ch.accessor('amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
+        ch.accessor('collection_credit', { header: 'CC', cell: (c) => formatMoney(c.getValue()) }),
+        ch.accessor('incentive_amount', {
+          header: 'SI',
+          cell: (c) => (c.getValue() == null ? '—' : formatMoney(c.getValue()))
+        })
+      ]
+    }
   } else if (reportSlug === 'product-detail') {
     columns = [
       ch.accessor('date', { header: 'Date' }),
-      ch.accessor('receipt_number', { header: 'Receipt #' }),
+      ch.accessor('receipt_number', { header: 'Receipt' }),
       ch.accessor('client_name', { header: 'Client' }),
       ch.accessor('product_category', { header: 'Product', cell: (c) => formatProductCategory(c.getValue()) }),
       ch.accessor('issuer', { header: 'Issuer' }),
@@ -1309,14 +1467,29 @@ export default function AnalyticsReportPage() {
     ]
   } else if (reportSlug === 'receipt-errors') {
     columns = [
-      ch.accessor('receipt_number', { header: 'Receipt #' }),
-      ch.accessor('date', { header: 'Date', cell: (c) => formatReportDate(c.getValue()) }),
+      ch.accessor('receipt_date', {
+        header: 'Receipt Date',
+        cell: (c) => formatReportDate(c.getValue() || c.row.original.date)
+      }),
+      ch.accessor('receipt_number', {
+        header: 'Receipt #',
+        meta: {
+          className: 'min-w-[340px] whitespace-nowrap'
+        }
+      }),
       ch.accessor('client_name', { header: 'Client' }),
-      ch.accessor('product_category', { header: 'Product', cell: (c) => formatProductCategory(c.getValue()) }),
-      ch.accessor('amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
       ch.accessor('pan', { header: 'PAN' }),
-      ch.accessor('client_phone', { header: 'Phone' }),
-      ch.accessor('reference_no', { header: 'Reference' }),
+      ch.accessor('product_category', { header: 'Product', cell: (c) => formatProductCategory(c.getValue()) }),
+      ch.accessor('scheme_name', { header: 'Scheme', cell: (c) => c.getValue() || '—' }),
+      ch.accessor('amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
+      ch.accessor('payment_ref', {
+        header: 'Ref / Cheque #',
+        cell: (c) => c.getValue() || c.row.original.reference_no || c.row.original.channel || c.row.original.instrument_no || '—'
+      }),
+      ch.accessor('txn_date', {
+        header: 'Txn Date',
+        cell: (c) => formatReportDate(c.getValue() || c.row.original.transaction_date)
+      }),
       ch.accessor('branch_code', { header: 'Branch' }),
       ch.accessor('emp_code', { header: 'RM' }),
       ch.accessor('status', { header: 'Status' }),
@@ -1341,12 +1514,74 @@ export default function AnalyticsReportPage() {
       }),
       ch.accessor('related_receipt_numbers', {
         header: 'Related receipts',
+        meta: {
+          className: 'min-w-[340px]'
+        },
         cell: (c) => {
           const related = Array.isArray(c.getValue()) ? c.getValue().filter(Boolean) : []
-          return related.length ? related.join(', ') : '—'
+          if (!related.length) return '—'
+          if (related.length === 1) return <span className="whitespace-nowrap">{related[0]}</span>
+          return (
+            <div className="flex flex-col gap-1 py-0.5">
+              {related.map((no) => (
+                <span key={no} className="whitespace-nowrap">
+                  {no}
+                </span>
+              ))}
+            </div>
+          )
         }
       })
     ]
+    if (isAdmin) {
+      columns.push(
+        ch.display({
+          id: 'admin_actions',
+          header: 'Admin Action',
+          meta: { className: 'whitespace-nowrap' },
+          cell: (c) => {
+            const row = c.row.original
+            const isVerified = row.is_verified_non_duplicate === true
+            const receiptKey = row.receipt_id || row._key
+
+            if (isVerified) {
+              return (
+                <div className="flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="inline-flex items-center rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600">
+                    ✓ Verified by Admin
+                  </span>
+                  <button
+                    type="button"
+                    disabled={verifyingId === receiptKey}
+                    onClick={() => handleToggleVerify(receiptKey, false)}
+                    className="text-[11px] text-[var(--dashboard-muted)] hover:text-red-500 underline ml-1 cursor-pointer transition-colors"
+                    title="Revert to unverified status"
+                  >
+                    {verifyingId === receiptKey ? '...' : 'Undo'}
+                  </button>
+                </div>
+              )
+            }
+
+            const hasDup = (row.error_types || []).some(
+              (t) => t === 'duplicate_transaction' || t === 'duplicate_receipt_number'
+            )
+            if (!hasDup) return '—'
+
+            return (
+              <button
+                type="button"
+                disabled={verifyingId === receiptKey}
+                onClick={() => handleToggleVerify(receiptKey, true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-md border border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+              >
+                {verifyingId === receiptKey ? 'Verifying…' : '✓ Mark as Valid'}
+              </button>
+            )
+          }
+        })
+      )
+    }
   } else if (reportSlug === 'sip-report') {
     columns = [
       ch.accessor('date', { header: 'Receipt Date' }),
@@ -1395,7 +1630,12 @@ export default function AnalyticsReportPage() {
   } else if (reportSlug === 'payment-mode') {
     columns = [
       ch.accessor('date', { header: 'Date', cell: (c) => formatReportDate(c.getValue()) }),
-      ch.accessor('receipt_number', { header: 'Receipt #' }),
+      ch.accessor('receipt_number', {
+        header: 'Receipt #',
+        meta: {
+          className: 'min-w-[340px] whitespace-nowrap'
+        }
+      }),
       ch.accessor('client_name', { header: 'Client' }),
       ch.accessor('product_category', { header: 'Product', cell: (c) => formatProductCategory(c.getValue()) }),
       ch.accessor('payment_mode', { header: 'Payment mode' }),
@@ -1415,7 +1655,6 @@ export default function AnalyticsReportPage() {
     ]
   } else if (reportSlug === 'user-login') {
     columns = [
-      ch.accessor('login_at', { header: 'Login at', cell: (c) => formatReportDate(c.getValue()) }),
       ch.accessor('emp_code', { header: 'Employee code' }),
       ch.accessor('user_name', { header: 'Name' }),
       ch.accessor('role', { header: 'Role' }),
@@ -1442,7 +1681,7 @@ export default function AnalyticsReportPage() {
       ch.accessor('role', { header: 'Role' }),
       ch.accessor('branch', { header: 'Branch' }),
       ch.accessor('is_active', { header: 'Active', cell: (c) => (c.getValue() ? 'Yes' : 'No') }),
-      ch.accessor('last_login_at', { header: 'Last login', cell: (c) => formatReportDate(c.getValue()) }),
+      ch.accessor('last_login_at', { header: 'Last login', cell: (c) => formatReportDateTime(c.getValue()) }),
       ch.accessor('default_report_scope', { header: 'Report scope' }),
       ch.accessor('allowed_report_filters', { header: 'Allowed filters' }),
       ch.accessor('analytics_access', { header: 'Analytics', cell: (c) => (c.getValue() ? 'Yes' : 'No') }),
@@ -1462,25 +1701,19 @@ export default function AnalyticsReportPage() {
 
   const receiptErrorSummaryCards =
     reportSlug === 'receipt-errors' && payload?.summary
-      ? [
-          {
-            label: 'Receipts with issues',
-            value: String(payload.summary.total_receipts_with_issues ?? 0)
-          },
-          ...Object.entries(RECEIPT_ERROR_TYPE_LABELS).map(([key, label]) => ({
-            label,
-            value: String(payload.summary[key] ?? 0),
-            active: (appliedF.errorTypes || []).includes(key),
-            onClick: () => toggleErrorTypeFilter(key)
-          }))
-        ]
+      ? Object.entries(payload.summary).map(([key, val]) => ({
+          label: RECEIPT_ERROR_TYPE_LABELS[key] || key.replace(/_/g, ' '),
+          value: String(val ?? 0)
+        }))
       : []
+
+  const activeSummaryCards = reportSlug === 'receipt-errors' ? receiptErrorSummaryCards : []
 
   return (
     <ReportShell
       title={meta.title}
       description={meta.description}
-      summaryCards={receiptErrorSummaryCards}
+      summaryCards={activeSummaryCards}
       filters={
         <ReportFilterBar
           {...f}
@@ -1499,7 +1732,7 @@ export default function AnalyticsReportPage() {
           showIncludePending={reportSlug !== 'pending-receipts'}
           showErrorTypeFilter={reportSlug === 'receipt-errors'}
           errorTypes={f.errorTypes}
-            showIssuerSchemeFilters={reportSlug === 'product-detail'}
+            showIssuerSchemeFilters={reportSlug === 'product-detail' || reportSlug === 'nfo-report'}
             showFundSearch={reportSlug === 'mf-fund'}
             fundSearch={f.fundSearch}
             issuerOptions={issuerOptions}
@@ -1519,13 +1752,15 @@ export default function AnalyticsReportPage() {
           <Button variant="secondary" asChild>
             <Link to="/analytics">Back</Link>
           </Button>
-          <Button type="button" variant="secondary" onClick={() => exportReport('csv').catch((e) => setErr(e.message))}>
-            Export CSV
-          </Button>
+          {reportSlug !== 'nfo-report' && (
+            <Button type="button" variant="secondary" onClick={() => exportReport('csv').catch((e) => setErr(e.message))}>
+              Export CSV
+            </Button>
+          )}
           <Button type="button" variant="secondary" onClick={() => exportReport('xlsx').catch((e) => setErr(e.message))}>
             Export Excel
           </Button>
-          {reportSlug === 'mis-transactions' && (
+          {(reportSlug === 'mis-transactions' || reportSlug === 'nfo-report') && (
             <Button type="button" variant="secondary" onClick={() => exportReport('pdf').catch((e) => setErr(e.message))}>
               Export PDF
             </Button>
@@ -1541,6 +1776,83 @@ export default function AnalyticsReportPage() {
       {loading && <p className="text-sm text-[var(--dashboard-muted)]">Loading…</p>}
       {!loading && reportSlug !== 'mis-summary' && (
         <>
+          {reportSlug === 'receipt-errors' && isAdmin && (
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4 p-2.5 rounded-xl bg-[var(--dashboard-card)] border border-[var(--dashboard-border)]">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[var(--dashboard-muted)] uppercase tracking-wider pl-1">
+                  Duplicate Status (Admin View):
+                </span>
+                <div className="inline-flex rounded-lg p-0.5 bg-[var(--dashboard-border)]/40">
+                  {[
+                    { id: 'non_verified', label: 'Non-Verified (Default)' },
+                    { id: 'verified', label: 'Verified by Admin' },
+                    { id: 'all', label: 'All Receipts' }
+                  ].map((tab) => {
+                    const active = (appliedF.verificationStatus || 'non_verified') === tab.id
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          const next = { ...f, verificationStatus: tab.id }
+                          setF(next)
+                          setAppliedF(next)
+                          setPage(1)
+                          setFetchNonce((n) => n + 1)
+                        }}
+                        className={`px-3 py-1 text-xs font-medium rounded-md transition-all cursor-pointer ${
+                          active
+                            ? 'bg-[var(--accent)] text-white shadow-sm'
+                            : 'text-[var(--dashboard-muted)] hover:text-[var(--dashboard-text)]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <span className="text-[11px] text-[var(--dashboard-muted)] pr-1">
+                {(appliedF.verificationStatus || 'non_verified') === 'verified'
+                  ? 'Showing receipts verified as legitimate non-duplicates.'
+                  : (appliedF.verificationStatus || 'non_verified') === 'all'
+                  ? 'Showing all receipts (verified + non-verified).'
+                  : 'Non-admins can only see non-verified receipts.'}
+              </span>
+            </div>
+          )}
+          {reportSlug === 'nfo-report' && (
+            <div className="flex flex-wrap items-center gap-2 mb-4 border-b border-[var(--dashboard-border)] pb-3">
+              {[
+                { id: 'summary', label: 'Fund Summary' },
+                { id: 'transactions', label: 'Detailed Transactions' },
+                { id: 'rm_leaderboard', label: 'RM Leaderboard' },
+                { id: 'branch_leaderboard', label: 'Branch Leaderboard' }
+              ].map((tab) => {
+                const active = (appliedF.viewMode || 'summary') === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      const next = { ...f, viewMode: tab.id }
+                      setF(next)
+                      setAppliedF(next)
+                      setPage(1)
+                      setFetchNonce((n) => n + 1)
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                      active
+                        ? 'bg-[var(--accent)] text-white shadow-sm'
+                        : 'bg-[var(--dashboard-card)] text-[var(--dashboard-muted)] hover:text-[var(--dashboard-text)] border border-[var(--dashboard-border)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {reportSlug === 'payment-mode' && (payload?.summary || []).length > 0 && (
             <div className="space-y-2 mb-6">
               <h3 className="text-sm font-semibold text-[var(--dashboard-text)]">Payment mode summary</h3>
@@ -1615,14 +1927,23 @@ export default function AnalyticsReportPage() {
             <ReportDataTable
               columns={columns}
               data={rows}
-              pageSize={25}
+              pageSize={pageSize}
               totalRows={totalRows}
               formatTotalValue={formatReportTotalValue}
-              manualPagination={isServerPaged(reportSlug, groupBy)}
+              manualPagination={isServerPaged(reportSlug, groupBy, nfoViewMode)}
             />
           )}
-          {isServerPaged(reportSlug, groupBy) && (
-            <ServerPager page={page} pageSize={25} total={total} onChange={setPage} />
+          {isServerPaged(reportSlug, groupBy, nfoViewMode) && (
+            <ServerPager
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              onChange={setPage}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize)
+                setPage(1)
+              }}
+            />
           )}
         </>
       )}

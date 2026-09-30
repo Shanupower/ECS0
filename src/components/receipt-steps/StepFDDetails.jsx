@@ -14,7 +14,7 @@ export default function StepFDDetails({ onBack, onNext, token, issuer, scheme, i
   const [seniorCitizen, setSeniorCitizen] = useState(initialData?.seniorCitizen || false)
   const [women, setWomen] = useState(initialData?.women || false)
   const [renewal, setRenewal] = useState(initialData?.renewal || false)
-  const [form15g15h, setForm15g15h] = useState(initialData?.form15g15h || false)
+  const [form15g15h, setForm15g15h] = useState(initialData?.form121 ?? initialData?.form15g15h ?? false)
   const [applicationNumber, setApplicationNumber] = useState(initialData?.applicationNumber || '')
   const [fdTransactionType, setFdTransactionType] = useState(initialData?.fdTransactionType || 'Fresh')
   const [renewalInvestmentType, setRenewalInvestmentType] = useState(initialData?.renewalInvestmentType || 'same')
@@ -341,13 +341,14 @@ export default function StepFDDetails({ onBack, onNext, token, issuer, scheme, i
       fd_women_bonus: rateCalculation?.bonuses?.women,
       fd_renewal_bonus: rateCalculation?.bonuses?.renewal,
       fd_tds_applicable: schemeToUse.tds_applicable,
-      fd_form_15g_15h: schemeToUse.show_form15g15h_option && form15g15h,
+      fd_form_121: (schemeToUse.show_form121_option ?? schemeToUse.show_form15g15h_option) && form15g15h,
+      fd_form_15g_15h: (schemeToUse.show_form121_option ?? schemeToUse.show_form15g15h_option) && form15g15h,
       fd_application_number: applicationNumber,
       fd_transaction_type: fdTransactionType, // Fresh or Renewal
       fd_renewal_investment_type: fdTransactionType === 'Renewal' ? renewalInvestmentType : null,
       fd_renewal_additional_amount: fdTransactionType === 'Renewal' && renewalAdditionalAmount ? parseFloat(renewalAdditionalAmount) : null
     }
-    fdData._formState = { principalAmount, tenureUnit, tenureValue, payoutFrequency, bookingDate, seniorCitizen, women, renewal, form15g15h, applicationNumber, fdTransactionType, renewalInvestmentType, renewalAdditionalAmount }
+    fdData._formState = { principalAmount, tenureUnit, tenureValue, payoutFrequency, bookingDate, seniorCitizen, women, renewal, form15g15h, form121: form15g15h, applicationNumber, fdTransactionType, renewalInvestmentType, renewalAdditionalAmount }
     onNext(fdData)
   }
 
@@ -837,7 +838,7 @@ export default function StepFDDetails({ onBack, onNext, token, issuer, scheme, i
               <span className="text-sm font-semibold text-gray-900 dark:text-white">TDS Applicable</span>
               <span className="text-xs text-gray-600 dark:text-gray-400">TDS will be deducted on interest as per Income Tax rules</span>
             </div>
-            {scheme.show_form15g15h_option && (
+            {(scheme.show_form121_option ?? scheme.show_form15g15h_option) && (
               <label className="flex items-center mt-3">
                 <input
                   type="checkbox"
@@ -845,7 +846,7 @@ export default function StepFDDetails({ onBack, onNext, token, issuer, scheme, i
                   onChange={(e) => setForm15g15h(e.target.checked)}
                   className="w-4 h-4 text-red-600 focus:ring-red-500 border-gray-300 rounded"
                 />
-                <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">Form 15G/15H Declaration Submitted</span>
+                <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">Form 121 Declaration Submitted</span>
               </label>
             )}
           </div>

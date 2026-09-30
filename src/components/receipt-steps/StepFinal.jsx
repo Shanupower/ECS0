@@ -12,7 +12,7 @@ const getAllowedMfTxnTypesByCategory = (amcCategory) => {
 }
 
 // Support both single (legacy) and array of documents
-function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '', isSaving, saveError, saveSuccess, supportingDocument, setSupportingDocument, supportingDocuments, setSupportingDocuments }) {
+function StepFinal({ data, onBack, onSave, isSaving, saveError, saveSuccess, supportingDocument, setSupportingDocument, supportingDocuments, setSupportingDocuments }) {
   const docs = supportingDocuments != null ? supportingDocuments : (supportingDocument ? [supportingDocument] : [])
   const setDocs = setSupportingDocuments != null ? setSupportingDocuments : (files => { if (files.length === 1) setSupportingDocument(files[0]); else if (files.length === 0) setSupportingDocument(null) })
   const [transactionType, setTransactionType] = useState('')
@@ -28,42 +28,10 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
   const [othersTransactionType, setOthersTransactionType] = useState('')
   const [othersTransactionDate, setOthersTransactionDate] = useState('')
   const [validationError, setValidationError] = useState('')
-  const [lastDocMeta, setLastDocMeta] = useState(null)
   const mfCat = data?.mf_amc_category || 'MF'
   const allowedMfTxnTypes = getAllowedMfTxnTypesByCategory(mfCat)
   const mfTxnTypeRaw = data?.txn_type || data?.transaction_type || ''
   const mfTxnTypeSafe = allowedMfTxnTypes.includes(mfTxnTypeRaw) ? mfTxnTypeRaw : allowedMfTxnTypes[0]
-
-  useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem('last_supporting_document')
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        setLastDocMeta(parsed || null)
-      } else {
-        setLastDocMeta(null)
-      }
-    } catch {
-      setLastDocMeta(null)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (presetPaymentMode && !transactionType) {
-      setTransactionType(presetPaymentMode)
-    }
-  }, [presetPaymentMode, transactionType])
-
-  const dataUrlToFile = (dataUrl, filename, mimeType) => {
-    const arr = dataUrl.split(',')
-    const bstr = atob(arr[1] || '')
-    let n = bstr.length
-    const u8arr = new Uint8Array(n)
-    while (n--) {
-      u8arr[n] = bstr.charCodeAt(n)
-    }
-    return new File([u8arr], filename, { type: mimeType })
-  }
 
   const handleFileUpload = (event) => {
     const files = Array.from(event.target.files || [])
@@ -84,17 +52,6 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
     if (valid.length > 0) {
       setValidationError('')
       setDocs([...docs, ...valid])
-      const file = valid[0]
-      try {
-        const reader = new FileReader()
-        reader.onloadend = () => {
-          if (typeof reader.result === 'string') {
-            sessionStorage.setItem('last_supporting_document', JSON.stringify({ name: file.name, type: file.type, dataUrl: reader.result, updatedAt: new Date().toISOString() }))
-            setLastDocMeta({ name: file.name, type: file.type, dataUrl: reader.result })
-          }
-        }
-        reader.readAsDataURL(file)
-      } catch (err) { console.warn('Failed to store last document:', err) }
     }
     event.target.value = ''
   }
@@ -105,12 +62,6 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
     } else {
       setDocs([])
     }
-  }
-
-  const applyLastDocument = () => {
-    if (!lastDocMeta?.dataUrl) return
-    const restored = dataUrlToFile(lastDocMeta.dataUrl, lastDocMeta.name || 'document', lastDocMeta.type || 'application/pdf')
-    setDocs([...docs, restored])
   }
 
   const handleSave = () => {
@@ -266,39 +217,6 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
     onSave(finalData)
   }
 
-  const handleSavePreset = () => {
-    if (!onSavePreset || !data?.product_category) return
-    const preset = { productType: data.product_category }
-    if (data.product_category === 'MF') {
-      preset.amc_code = data.amc_code || null
-      preset.amc_name = data.amc_name || null
-      preset.scheme_code = data.scheme_code || null
-      preset.scheme_name = data.scheme_name || null
-      preset.mf_amc_category = data.mf_amc_category || 'MF'
-      preset.mf_amc_category_min_investment = data.mf_amc_category_min_investment ?? null
-    } else if (data.product_category === 'FD') {
-      preset.issuer_key = data.fd_issuer_key || null
-      preset.issuer_name = data.fd_issuer_name || null
-      preset.scheme_id = data.fd_scheme_id || null
-      preset.scheme_name = data.fd_scheme_name || null
-    } else if (data.product_category === 'BOND') {
-      preset.issuer_key = data.bond_issuer_key || null
-      preset.issuer_name = data.bond_issuer_name || null
-      preset.scheme_id = data.bond_scheme_id || null
-      preset.scheme_name = data.bond_scheme_name || null
-    } else if (data.product_category === 'INS') {
-      preset.issuer_key = data.insurance_issuer_key || null
-      preset.issuer_name = data.issuerCompany || data.issuer_company || null
-      preset.product_id = data.insurance_product_id || null
-      preset.product_name = data.schemeName || data.scheme_name || null
-    } else if (data.product_category === 'MISC') {
-      // Misc Services doesn't need preset data (service name is free text)
-    }
-    preset.payment_mode = transactionType || ''
-    preset.label = `${data.product_category} preset`
-    onSavePreset(preset)
-  }
-
   const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN') : '');
   const fmtAmt = (a) => {
     if (a === null || a === undefined || a === '') return '';
@@ -438,10 +356,14 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
                 </div>
               </div>
               
-              {data.investment_amount && (
+              {(data.investment_amount || data.stp_original_amount || data.stpOriginalAmount) && (
                 <div className="bg-[var(--card-bg)] rounded-card p-4">
                   <div className="text-helper text-[var(--text-muted)]">Amount</div>
-                  <div className="text-body font-semibold text-[var(--success)]">{fmtAmt(data.investment_amount)}</div>
+                  <div className="text-body font-semibold text-[var(--success)]">
+                    {fmtAmt((data.product_category === 'MF' && (data.txn_type === 'STP' || data.transaction_type === 'STP' || data.mode === 'STP' || data.stp_original_amount))
+                      ? (data.stp_original_amount || data.stpOriginalAmount || data.investment_amount)
+                      : (data.investment_amount || data.stp_original_amount || data.stpOriginalAmount))}
+                  </div>
                 </div>
               )}
               
@@ -667,10 +589,20 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
                           <div className="font-semibold text-[var(--text-primary)]">{data.folio_number || data.folio_policy_no}</div>
                         </div>
                       )}
-                      {data.investment_amount && (
+                      {(data.investment_amount || data.stp_original_amount || data.stpOriginalAmount) && (
                         <div className="bg-[var(--card-bg)] rounded-card p-4">
-                          <div className="text-helper text-[var(--text-muted)]">Amount</div>
-                          <div className="font-semibold text-[var(--success)]">{fmtAmt(data.investment_amount)}</div>
+                          <div className="text-helper text-[var(--text-muted)]">
+                            {(mfTxnTypeSafe === 'STP' || data.txn_type === 'STP' || data.transaction_type === 'STP' || data.mode === 'STP' || data.stp_original_amount || data.stpOriginalAmount)
+                              ? 'Total Original Scheme Amount'
+                              : 'Amount'}
+                          </div>
+                          <div className="font-semibold text-[var(--success)]">
+                            {fmtAmt(
+                              (mfTxnTypeSafe === 'STP' || data.txn_type === 'STP' || data.transaction_type === 'STP' || data.mode === 'STP')
+                                ? (data.stp_original_amount || data.stpOriginalAmount || data.investment_amount)
+                                : data.investment_amount
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -740,7 +672,7 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
                     {data.fd_tds_applicable && (
                       <div className="bg-[var(--card-bg)] rounded-card p-4">
                         <div className="text-helper text-[var(--text-muted)]">TDS</div>
-                        <div className="font-semibold text-[var(--text-primary)]">{data.fd_form_15g_15h ? 'Form 15G/15H Submitted' : 'Applicable'}</div>
+                        <div className="font-semibold text-[var(--text-primary)]">{(data.fd_form_121 || data.fd_form_15g_15h) ? 'Form 121 Submitted' : 'Applicable'}</div>
                       </div>
                     )}
                   </div>
@@ -834,10 +766,10 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
                       <div className="font-semibold text-[var(--text-primary)]">{data.bond_application_number}</div>
                     </div>
                   )}
-                  {data.bond_form_15g_15h !== undefined && (
+                  {(data.bond_form_121 !== undefined || data.bond_form_15g_15h !== undefined) && (
                     <div className="bg-[var(--card-bg)] rounded-card p-4">
                       <div className="text-helper text-[var(--text-muted)]">TDS</div>
-                      <div className="font-semibold text-[var(--text-primary)]">{data.bond_form_15g_15h ? 'Form 15G/15H Submitted' : 'Applicable'}</div>
+                      <div className="font-semibold text-[var(--text-primary)]">{(data.bond_form_121 || data.bond_form_15g_15h) ? 'Form 121 Submitted' : 'Applicable'}</div>
                     </div>
                   )}
                 </div>
@@ -1190,21 +1122,6 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
               </div>
             )}
           </div>
-
-      {docs.length === 0 && lastDocMeta?.dataUrl && (
-        <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between min-w-0">
-          <div className="text-sm text-yellow-800 dark:text-yellow-200 min-w-0">
-            Use your last uploaded document?
-          </div>
-          <button
-            type="button"
-            onClick={applyLastDocument}
-            className="min-h-11 shrink-0 px-3 py-2 rounded-md bg-yellow-600 text-white text-sm font-semibold w-full sm:w-auto"
-          >
-            Use Last Document
-          </button>
-        </div>
-      )}
         </div>
       </div>
       
@@ -1231,14 +1148,6 @@ function StepFinal({ data, onBack, onSave, onSavePreset, presetPaymentMode = '',
       <div className="flex flex-col-reverse sm:flex-row flex-wrap gap-3 justify-stretch sm:justify-center w-full">
         <button type="button" className="receipt-step-ghost-btn min-h-11 w-full sm:w-auto px-4 py-2.5 text-sm font-medium justify-center" onClick={onBack} disabled={isSaving}>
           Back
-        </button>
-        <button
-          type="button"
-          onClick={handleSavePreset}
-          disabled={isSaving || !onSavePreset}
-          className="min-h-11 w-full sm:w-auto px-4 py-2.5 text-sm font-medium rounded-xl border border-[var(--warn)]/50 text-[var(--warn)] hover:bg-[var(--warn-muted)] justify-center inline-flex items-center"
-        >
-          Save preset
         </button>
         <button type="button" className="receipt-step-primary-btn min-h-11 w-full sm:w-auto px-4 py-2.5 text-sm flex items-center justify-center gap-2" onClick={handleSave} disabled={isSaving}>
           {isSaving ? (

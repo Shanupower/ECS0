@@ -9,6 +9,8 @@ import {
 } from '@tanstack/react-table'
 import { Button } from '../../../components/ui/Button.jsx'
 import { cn } from '../../../utils/cn'
+import { ReportPagination } from './ReportPagination.jsx'
+import { sumNumericFields } from '../lib/report-totals.js'
 
 export function ReportDataTable({
   columns,
@@ -28,6 +30,30 @@ export function ReportDataTable({
     initialState: { pagination: { pageSize } }
   })
 
+  React.useEffect(() => {
+    if (!manualPagination && pageSize && table.getState().pagination.pageSize !== pageSize) {
+      table.setPageSize(pageSize)
+    }
+  }, [manualPagination, pageSize, table])
+
+  const currentPageRows = table.getRowModel().rows
+  const resolvedTotalRows = React.useMemo(() => {
+    if (!totalRows?.length) return []
+    if (manualPagination) return totalRows
+
+    const pageRowsData = currentPageRows.map((r) => r.original)
+    const firstRowValues = totalRows[0]?.values || {}
+    const fieldsToSum = Object.keys(firstRowValues)
+    const currentPageTotals = sumNumericFields(pageRowsData, fieldsToSum)
+
+    return totalRows.map((r) => {
+      if (r.label === 'Page total' || r.label === 'Total') {
+        return { ...r, label: 'Page total', values: currentPageTotals }
+      }
+      return r
+    })
+  }, [totalRows, manualPagination, currentPageRows])
+
   return (
     <div className="space-y-3">
       <div className="rounded-2xl border border-[var(--dashboard-border)] overflow-hidden bg-[var(--dashboard-card)]">
@@ -37,7 +63,15 @@ export function ReportDataTable({
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
                   {hg.headers.map((h) => (
-                    <th key={h.id} className="px-4 py-3 font-medium whitespace-nowrap">
+                    <th
+                      key={h.id}
+                      className={cn(
+                        'px-4 py-3 font-medium whitespace-nowrap',
+                        h.column.columnDef.meta?.headerClassName,
+                        h.column.columnDef.meta?.className
+                      )}
+                      style={h.column.columnDef.size ? { width: h.column.columnDef.size, minWidth: h.column.columnDef.size } : undefined}
+                    >
                       {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
                     </th>
                   ))}
@@ -50,17 +84,27 @@ export function ReportDataTable({
                   key={row.id}
                   className="border-t border-[var(--dashboard-border)]/60 hover:bg-[var(--dashboard-border)]/10"
                 >
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-4 py-2.5 text-[var(--dashboard-text)] whitespace-nowrap max-w-[280px] truncate">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
+                  {row.getVisibleCells().map((cell) => {
+                    const metaCls = cell.column.columnDef.meta?.cellClassName || cell.column.columnDef.meta?.className
+                    return (
+                      <td
+                        key={cell.id}
+                        className={cn(
+                          'px-4 py-2.5 text-[var(--dashboard-text)]',
+                          metaCls || 'whitespace-nowrap max-w-[280px] truncate'
+                        )}
+                        style={cell.column.columnDef.size ? { width: cell.column.columnDef.size, minWidth: cell.column.columnDef.size } : undefined}
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    )
+                  })}
                 </tr>
               ))}
             </tbody>
-            {totalRows.length > 0 && (
+            {resolvedTotalRows.length > 0 && (
               <tfoot className="border-t-2 border-[var(--dashboard-border)] bg-[var(--dashboard-border)]/15">
-                {totalRows.map((totalRow) => (
+                {resolvedTotalRows.map((totalRow) => (
                   <tr key={totalRow.label}>
                     {table.getVisibleLeafColumns().map((column, index) => {
                       const hasValue = Object.prototype.hasOwnProperty.call(totalRow.values, column.id)
@@ -85,31 +129,13 @@ export function ReportDataTable({
         </div>
       </div>
       {!manualPagination && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--dashboard-muted)]">
-          <span>
-            Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount() || 1}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!table.getCanPreviousPage()}
-              onClick={() => table.previousPage()}
-            >
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!table.getCanNextPage()}
-              onClick={() => table.nextPage()}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+        <ReportPagination
+          page={table.getState().pagination.pageIndex + 1}
+          pageSize={table.getState().pagination.pageSize}
+          total={data?.length ?? 0}
+          onChange={(newPage) => table.setPageIndex(newPage - 1)}
+          onPageSizeChange={(newSize) => table.setPageSize(newSize)}
+        />
       )}
     </div>
   )

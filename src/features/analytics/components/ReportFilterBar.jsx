@@ -96,6 +96,56 @@ function ChipToggleMultiSelect({ value = [], onChange, options = [], emptyLabel 
   )
 }
 
+function getAnalyticsDatePresets() {
+  const now = new Date()
+  const currentYear = now.getFullYear()
+  const currentMonth = now.getMonth()
+
+  const fmt = (d) => {
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}`
+  }
+
+  const qStartMonth = Math.floor(currentMonth / 3) * 3
+  const last6mDate = new Date(now)
+  last6mDate.setMonth(last6mDate.getMonth() - 6)
+
+  return [
+    {
+      id: 'this_month',
+      label: 'This Month',
+      from: fmt(new Date(currentYear, currentMonth, 1)),
+      to: fmt(new Date(currentYear, currentMonth + 1, 0))
+    },
+    {
+      id: 'last_month',
+      label: 'Last Month',
+      from: fmt(new Date(currentYear, currentMonth - 1, 1)),
+      to: fmt(new Date(currentYear, currentMonth, 0))
+    },
+    {
+      id: 'this_quarter',
+      label: 'This Quarter',
+      from: fmt(new Date(currentYear, qStartMonth, 1)),
+      to: fmt(new Date(currentYear, qStartMonth + 3, 0))
+    },
+    {
+      id: 'last_6_months',
+      label: 'Last 6 Months',
+      from: fmt(last6mDate),
+      to: fmt(now)
+    },
+    {
+      id: 'ytd',
+      label: 'YTD',
+      from: `${currentYear}-01-01`,
+      to: fmt(now)
+    }
+  ]
+}
+
 function SearchableMultiFilterDropdown({
   value = [],
   options = [],
@@ -433,6 +483,7 @@ function InvestorMultiSelect({ value = [], selectedOptions = [], onChange, token
  *   empCodes: string[],
  *   productCategories: string[],
  *   schemeCategories: string[],
+ *   txnTypes: string[],
  *   investorIds: string[],
  *   search: string,
  *   groupBy: string,
@@ -467,6 +518,7 @@ export function ReportFilterBar({
   empCodes,
   productCategories,
   schemeCategories,
+  txnTypes = [],
   issuerNames,
   schemeNames,
   investorIds,
@@ -517,8 +569,9 @@ export function ReportFilterBar({
   const showScope =
     ((filterProfile === 'fullReceipt' || isCustomerDetail) && (canBranchFilter || canEmpFilter)) ||
     isAdminUsers
-  const showIssuerScheme = showScope && showIssuerSchemeFilters && !isAdminUsers
-  const issuerSchemeRequiresProduct = showIssuerSchemeFilters && !(productCategories || []).length
+  const isNfoReport = reportSlug === 'nfo-report'
+  const showIssuerScheme = (showScope && showIssuerSchemeFilters && !isAdminUsers) || (isNfoReport && showIssuerSchemeFilters)
+  const issuerSchemeRequiresProduct = !isNfoReport && showIssuerSchemeFilters && !(productCategories || []).length
   const showDatesAndSearch = filterProfile !== 'minimal' && (!isAdminUsers || reportSlug === 'user-login')
   const completedOnly = includePending === false
   const canApply = true
@@ -532,13 +585,63 @@ export function ReportFilterBar({
     return rows
   }, [productCategories])
 
-  const schemeRows = React.useMemo(() => {
-    const base = (schemeCategoryOptions || []).map((c) => ({ value: c, label: c }))
-    for (const v of schemeCategories || []) {
-      if (v && !base.some((r) => r.value === v)) base.push({ value: v, label: v })
+  // Transaction type options that vary by selected product
+  const TXN_TYPE_OPTIONS_BY_PRODUCT = {
+    MF: [
+      { value: 'Lumpsum', label: 'Lumpsum' },
+      { value: 'SIP', label: 'SIP' },
+      { value: 'STP', label: 'STP' },
+      { value: 'SWP', label: 'SWP' },
+      { value: 'Switch', label: 'Switch' },
+      { value: 'Redemption', label: 'Redemption' }
+    ],
+    FD: [
+      { value: 'New FD', label: 'New FD' },
+      { value: 'Renewal', label: 'Renewal' },
+      { value: 'Premature Closure', label: 'Premature Closure' }
+    ],
+    GOVT_FD: [
+      { value: 'New', label: 'New' },
+      { value: 'Renewal', label: 'Renewal' }
+    ],
+    INS: [
+      { value: 'New Policy', label: 'New Policy' },
+      { value: 'Renewal', label: 'Renewal' },
+      { value: 'Top Up', label: 'Top Up' }
+    ],
+    BOND: [
+      { value: 'Purchase', label: 'Purchase' },
+      { value: 'Redemption', label: 'Redemption' }
+    ],
+    NCD: [
+      { value: 'Purchase', label: 'Purchase' },
+      { value: 'Redemption', label: 'Redemption' }
+    ],
+    MISC: [
+      { value: 'Service', label: 'Service' }
+    ]
+  }
+
+  const txnTypeRows = React.useMemo(() => {
+    const selected = productCategories || []
+    if (selected.length === 0) {
+      // No product selected — show union of all types (deduplicated by value)
+      const seen = new Set()
+      return Object.values(TXN_TYPE_OPTIONS_BY_PRODUCT).flat().filter((opt) => {
+        if (seen.has(opt.value)) return false
+        seen.add(opt.value)
+        return true
+      })
     }
-    return base.sort((a, b) => a.label.localeCompare(b.label))
-  }, [schemeCategoryOptions, schemeCategories])
+    // Show intersection of types relevant to all selected products
+    const seen = new Set()
+    return selected.flatMap((p) => TXN_TYPE_OPTIONS_BY_PRODUCT[p] || []).filter((opt) => {
+      if (seen.has(opt.value)) return false
+      seen.add(opt.value)
+      return true
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productCategories])
 
   return (
     <div className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)]/80 backdrop-blur-sm p-4 sm:p-5 space-y-4">
@@ -585,19 +688,29 @@ export function ReportFilterBar({
         <>
           <div>
             <SectionLabel>Date range</SectionLabel>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div>
+
+            {/* Single inline row: From → To → Date Basis → Preset pills */}
+            <div className="flex flex-wrap items-end gap-2">
+              {/* From */}
+              <div className="flex flex-col">
                 <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">From</label>
                 <Input type="date" value={from} onChange={(e) => onChange({ from: e.target.value })} className="min-h-10" />
               </div>
-              <div>
+
+              {/* arrow separator */}
+              <span className="text-[var(--dashboard-muted)] text-sm pb-[10px]">→</span>
+
+              {/* To */}
+              <div className="flex flex-col">
                 <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">To</label>
                 <Input type="date" value={to} onChange={(e) => onChange({ to: e.target.value })} className="min-h-10" />
               </div>
-              <div>
+
+              {/* Date Basis */}
+              <div className="flex flex-col">
                 <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">Date basis</label>
                 <Select value={dateBasis || dateBasisOptions[0]?.value || 'receipt'} onValueChange={(v) => onChange({ dateBasis: v })}>
-                  <SelectTrigger className="min-h-10">
+                  <SelectTrigger className="min-h-10 min-w-[130px]">
                     <SelectValue placeholder="Receipt date" />
                   </SelectTrigger>
                   <SelectContent>
@@ -608,6 +721,27 @@ export function ReportFilterBar({
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+
+              {/* Quick Preset Pills — aligned to bottom of row */}
+              <div className="flex flex-wrap items-end gap-1.5 pb-[1px]">
+                {getAnalyticsDatePresets().map((preset) => {
+                  const isActive = from === preset.from && to === preset.to
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onChange({ from: preset.from, to: preset.to })}
+                      className={`h-10 px-3 text-sm rounded-xl border font-normal transition-all whitespace-nowrap ${
+                        isActive
+                          ? 'border-[var(--accent)] bg-[var(--accent)]/15 text-[var(--accent)] shadow-sm font-medium'
+                          : 'border-[var(--dashboard-border)] bg-[var(--dashboard-bg)] text-[var(--dashboard-text)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           </div>
@@ -650,13 +784,48 @@ export function ReportFilterBar({
                   />
                 </div>
                 )}
+                <div className="sm:col-span-2 flex flex-col sm:flex-row gap-3 sm:items-start">
+                  <div className="w-full sm:basis-[60%] min-w-0">
+                    <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">Products</label>
+                    <ChipToggleMultiSelect
+                      value={productCategories || []}
+                      onChange={(productCategories) => onChange({ productCategories })}
+                      options={productCategoryRows}
+                      emptyLabel="No product categories configured."
+                    />
+                  </div>
+                  {!isNfoReport && (
+                    <div className="w-full sm:basis-[40%] shrink-0">
+                      <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">Transaction Type</label>
+                      <SearchableMultiFilterDropdown
+                        value={txnTypes || []}
+                        options={txnTypeRows}
+                        onChange={(vals) => {
+                          const validValues = new Set(txnTypeRows.map((r) => r.value))
+                          onChange({ txnTypes: vals.filter((v) => validValues.has(v)) })
+                        }}
+                        filterOptions={(opts, q) => {
+                          const lq = String(q || '').trim().toLowerCase()
+                          return lq ? opts.filter((o) => o.label.toLowerCase().includes(lq)) : opts
+                        }}
+                        formatOptionLabel={(opt) => opt?.label || opt?.value || ''}
+                        placeholder="Search transaction types"
+                        fallbackPlaceholder="Transaction types"
+                        allLabel="All transaction types"
+                        emptyLabel="No matching transaction type."
+                      />
+                    </div>
+                  )}
+                </div>
                 {showIssuerScheme && (
                   <div className="min-w-0">
-                    <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">Issuers</label>
+                    <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">
+                      {isNfoReport ? 'AMC' : 'Issuers'}
+                    </label>
                     {issuerSchemeRequiresProduct ? (
                       <div className="text-xs text-[var(--dashboard-muted)]">Select a product to load issuers and schemes.</div>
                     ) : issuerLoading ? (
-                      <div className="text-xs text-[var(--dashboard-muted)]">Loading issuers…</div>
+                      <div className="text-xs text-[var(--dashboard-muted)]">Loading {isNfoReport ? 'AMCs' : 'issuers'}…</div>
                     ) : (
                       <SearchableMultiFilterDropdown
                         value={issuerNames || []}
@@ -664,10 +833,10 @@ export function ReportFilterBar({
                         onChange={(issuerNames) => onChange({ issuerNames })}
                         filterOptions={filterIssuerOptions}
                         formatOptionLabel={formatIssuerOptionLabel}
-                        placeholder="Search issuers"
-                        fallbackPlaceholder="Issuer names"
-                        allLabel="All issuers"
-                        emptyLabel="No matching issuer found."
+                        placeholder={isNfoReport ? 'Search AMCs' : 'Search issuers'}
+                        fallbackPlaceholder={isNfoReport ? 'AMC names' : 'Issuer names'}
+                        allLabel={isNfoReport ? 'All AMCs' : 'All issuers'}
+                        emptyLabel={isNfoReport ? 'No matching AMC found.' : 'No matching issuer found.'}
                         showValueBadge={false}
                         disabled={issuerSchemeRequiresProduct}
                       />
@@ -676,7 +845,9 @@ export function ReportFilterBar({
                 )}
                 {showIssuerScheme && (
                   <div className="min-w-0">
-                    <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">Schemes</label>
+                    <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">
+                      {isNfoReport ? 'NFO Schemes' : 'Schemes'}
+                    </label>
                     {issuerSchemeRequiresProduct ? (
                       <div className="text-xs text-[var(--dashboard-muted)]">Select a product to load issuers and schemes.</div>
                     ) : schemeLoading ? (
@@ -688,38 +859,16 @@ export function ReportFilterBar({
                         onChange={(schemeNames) => onChange({ schemeNames })}
                         filterOptions={filterSchemeOptions}
                         formatOptionLabel={formatSchemeOptionLabel}
-                        placeholder="Search schemes"
-                        fallbackPlaceholder="Scheme names"
-                        allLabel="All schemes"
-                        emptyLabel="No matching scheme found."
+                        placeholder={isNfoReport ? 'Search NFO schemes' : 'Search schemes'}
+                        fallbackPlaceholder={isNfoReport ? 'NFO scheme names' : 'Scheme names'}
+                        allLabel={isNfoReport ? 'All NFO schemes' : 'All schemes'}
+                        emptyLabel={isNfoReport ? 'No matching NFO scheme found.' : 'No matching scheme found.'}
                         showValueBadge={false}
                         disabled={issuerSchemeRequiresProduct}
                       />
                     )}
                   </div>
                 )}
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">Products</label>
-                  <ChipToggleMultiSelect
-                    value={productCategories || []}
-                    onChange={(productCategories) => onChange({ productCategories })}
-                    options={productCategoryRows}
-                    emptyLabel="No product categories configured."
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">Categories (MF scheme)</label>
-                  <ChipToggleMultiSelect
-                    value={schemeCategories || []}
-                    onChange={(schemeCategories) => onChange({ schemeCategories })}
-                    options={schemeRows}
-                    emptyLabel={
-                      schemeCategoriesLoading
-                        ? 'Loading scheme categories…'
-                        : 'No MF scheme categories found.'
-                    }
-                  />
-                </div>
               </div>
             </div>
           )}

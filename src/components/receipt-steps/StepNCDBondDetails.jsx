@@ -9,7 +9,7 @@ export default function StepNCDBondDetails({ onBack, onNext, token, issuer, sche
   const [investmentAmount, setInvestmentAmount] = useState(initialData?.investmentAmount || '')
   const [transactionDate, setTransactionDate] = useState(initialData?.transactionDate || todayYyyyMmDd)
   const [applicationNumber, setApplicationNumber] = useState(initialData?.applicationNumber || '')
-  const [form15g15h, setForm15g15h] = useState(initialData?.form15g15h || false)
+  const [form15g15h, setForm15g15h] = useState(initialData?.form121 ?? initialData?.form15g15h ?? false)
   const [tenureMonths, setTenureMonths] = useState(
     initialData?.bond_tenure_months != null && initialData?.bond_tenure_months !== ''
       ? String(initialData.bond_tenure_months)
@@ -60,9 +60,10 @@ export default function StepNCDBondDetails({ onBack, onNext, token, issuer, sche
       bond_investment_amount: investmentAmount ? parseFloat(investmentAmount) : null,
       bond_transaction_date: transactionDate,
       bond_application_number: applicationNumber,
+      bond_form_121: form15g15h,
       bond_form_15g_15h: form15g15h
     }
-    bondData._formState = { transactionType, numberOfUnits, investmentAmount, transactionDate, applicationNumber, form15g15h, tenureMonths }
+    bondData._formState = { transactionType, numberOfUnits, investmentAmount, transactionDate, applicationNumber, form15g15h, form121: form15g15h, tenureMonths }
     onNext(bondData)
   }
 
@@ -268,7 +269,7 @@ export default function StepNCDBondDetails({ onBack, onNext, token, issuer, sche
               onChange={(e) => setForm15g15h(e.target.checked)}
               className="w-4 h-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
             />
-            <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">Form 15G/15H Declaration Submitted</span>
+            <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">Form 121 Declaration Submitted</span>
           </label>
         </div>
       </div>

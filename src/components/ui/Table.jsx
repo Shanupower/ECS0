@@ -40,7 +40,7 @@ export function Table({
                 key={col.key}
                 className={cn(
                   'border-b border-[var(--stroke)] px-4 py-3 text-left text-caption text-table-header',
-                  stickyHeader && 'sticky top-0 z-10 bg-[var(--card-hover)] backdrop-blur-[12px]',
+                  stickyHeader && 'sticky top-0 z-10 bg-[var(--card-bg-opaque)] backdrop-blur-[12px] shadow-sm',
                   col.align === 'right' && 'text-right',
                   col.align === 'center' && 'text-center',
                   col.sortKey && onSortChange && 'cursor-pointer select-none hover:text-[var(--text-primary)]'

@@ -84,9 +84,12 @@ export default function StepTransactionDetails({ onBack, onNext, investmentType,
       }
     }
 
+    const isStp = investmentType === 'STP'
+    const effectiveInvAmount = isStp ? (stpOriginalAmount || amount) : amount
+
     const transactionData = { 
-      investment_amount: amount,
-      investmentAmount: amount,
+      investment_amount: effectiveInvAmount,
+      investmentAmount: effectiveInvAmount,
       cc_amount: evaluatedCC,
       si_amount: evaluatedSI,
       collection_credit: evaluatedCC,

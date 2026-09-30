@@ -1719,9 +1719,6 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
   const [hasAppliedDraft, setHasAppliedDraft] = useState(false)
   const [recentReceipts, setRecentReceipts] = useState([])
   const [recentLoading, setRecentLoading] = useState(false)
-  const [receiptPresets, setReceiptPresets] = useState({})
-  const [usePreset, setUsePreset] = useState(true)
-  const [presetPaymentMode, setPresetPaymentMode] = useState('')
   const [duplicateOverrideKey, setDuplicateOverrideKey] = useState(null)
   const [savingDraft, setSavingDraft] = useState(false)
   const [draftSavedMessage, setDraftSavedMessage] = useState('')
@@ -1737,27 +1734,16 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
     }
   }, [user])
 
-  const presetsStorageKey = useMemo(() => {
-    const emp = user?.emp_code || user?.id || 'unknown'
-    const branch = (user?.branch || user?.branch_name || 'branch').toString().replace(/\s+/g, '_')
-    return `receipt_presets_${emp}_${branch}`
-  }, [user])
-
+  // Clean up any legacy receipt presets from localStorage
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(presetsStorageKey)
-      setReceiptPresets(raw ? JSON.parse(raw) : {})
+      const emp = user?.emp_code || user?.id || 'unknown'
+      const branch = (user?.branch || user?.branch_name || 'branch').toString().replace(/\s+/g, '_')
+      localStorage.removeItem(`receipt_presets_${emp}_${branch}`)
     } catch {
-      setReceiptPresets({})
+      // ignore
     }
-  }, [presetsStorageKey])
-
-  const savePreset = useCallback((preset) => {
-    if (!preset?.productType) return
-    const next = { ...receiptPresets, [preset.productType]: preset }
-    setReceiptPresets(next)
-    localStorage.setItem(presetsStorageKey, JSON.stringify(next))
-  }, [receiptPresets, presetsStorageKey])
+  }, [user])
 
   useEffect(() => {
     if (!token) return
@@ -2091,7 +2077,9 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
           : mfSchemeSeed.selectedAmcCategory?.minInvestment ?? null,
       
       // Investment details
-      investment_amount: transactionData.investment_amount || transactionData.investmentAmount || null,
+      investment_amount: (safeTxnType === 'STP' && (transactionData.stp_original_amount || transactionData.stpOriginalAmount))
+        ? (transactionData.stp_original_amount || transactionData.stpOriginalAmount)
+        : (transactionData.investment_amount || transactionData.investmentAmount || null),
       txn_type: safeTxnType,
       
       // CC & SI evaluated fields
@@ -2211,7 +2199,8 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
       
       // FD Tax details
       fd_tds_applicable: fdData.fd_tds_applicable || null,
-      fd_form_15g_15h: fdData.fd_form_15g_15h || null
+      fd_form_121: fdData.fd_form_121 ?? fdData.fd_form_15g_15h ?? null,
+      fd_form_15g_15h: fdData.fd_form_121 ?? fdData.fd_form_15g_15h ?? null
     }
   }
 
@@ -2265,7 +2254,8 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
       folio_policy_no: bondData.bond_application_number || null,
       
       // NCD/Bond Tax details
-      bond_form_15g_15h: bondData.bond_form_15g_15h || null,
+      bond_form_121: bondData.bond_form_121 ?? bondData.bond_form_15g_15h ?? null,
+      bond_form_15g_15h: bondData.bond_form_121 ?? bondData.bond_form_15g_15h ?? null,
       
       // ROI from coupon rate
       roi_percent: bondData.bond_coupon_rate || null
@@ -2304,11 +2294,21 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
       console.log(`Sending data size: ${(validation.sizeInBytes / 1024).toFixed(2)}KB`)
 
       // Duplicate check (allow second attempt to proceed)
+      const pmtRef = (
+        sanitizedData.payment?.reference_no ||
+        sanitizedData.reference_no ||
+        sanitizedData.instrument_no ||
+        sanitizedData.cheque_number ||
+        sanitizedData.chequeNumber ||
+        sanitizedData.payment?.instrument?.number ||
+        ''
+      )
       const duplicateKey = [
         sanitizedData.investor_id,
         sanitizedData.product_category,
         sanitizedData.investment_amount,
-        sanitizedData.date
+        sanitizedData.date,
+        pmtRef
       ].join('|')
       if (duplicateOverrideKey !== duplicateKey) {
         try {
@@ -2317,6 +2317,7 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
             product_category: sanitizedData.product_category,
             investment_amount: sanitizedData.investment_amount,
             date: sanitizedData.date,
+            payment_ref: pmtRef,
             scheme_code: sanitizedData.scheme_code,
             scheme_name: sanitizedData.scheme_name,
             issuer_company: sanitizedData.issuer_company,
@@ -2758,11 +2759,8 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
       {step === 3 && (
         <StepProductType
           onBack={() => setStep(2)}
-          usePreset={usePreset}
-          onTogglePreset={setUsePreset}
-          presetsByType={receiptPresets}
           initialType={productTypeSeed}
-          onNext={async (type) => { 
+          onNext={(type) => { 
             if (type !== productTypeSeed) {
               setTransactionDetailsSeed(null)
               setFdDetailsSeed(null)
@@ -2772,37 +2770,6 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
               setFinalData(null)
             }
             setProductTypeSeed(type)
-            const preset = receiptPresets[type]
-            if (usePreset && preset) {
-              if (preset.productType === 'MF') {
-                let mins = {}
-                try {
-                  const data = await api.getCategoryMinimums()
-                  mins = data?.minimums && typeof data.minimums === 'object' ? data.minimums : {}
-                } catch (_) { /* use empty → mergeCategoryMinimums fills nulls */ }
-                const enriched = mergeCategoryMinimums(mins)
-                const mfAmcCat = getAmcCategoryById(preset.mf_amc_category || 'MF', enriched)
-                setMfSchemeSeed({
-                  selectedAmcCategory: mfAmcCat,
-                  selectedAmc: { amc_code: preset.amc_code, amc_name: preset.amc_name },
-                  selectedScheme: { scheme_code: preset.scheme_code, scheme_name: preset.scheme_name, display_name: preset.scheme_name },
-                  hasExistingFolio: false,
-                  folioNumber: null
-                })
-              } else if (preset.productType === 'FD') {
-                setFdIssuerSeed({ _key: preset.issuer_key, issuer_key: preset.issuer_key, short_name: preset.issuer_name, legal_name: preset.issuer_name })
-                setFdSchemeSeed({ scheme_id: preset.scheme_id, scheme_name: preset.scheme_name })
-              } else if (preset.productType === 'BOND') {
-                setNcdBondIssuerSeed({ _key: preset.issuer_key, issuer_key: preset.issuer_key, short_name: preset.issuer_name, legal_name: preset.issuer_name })
-                setNcdBondSchemeSeed({ scheme_id: preset.scheme_id, scheme_name: preset.scheme_name })
-              } else if (preset.productType === 'INS') {
-                setInsuranceIssuerSeed({ _key: preset.issuer_key, short_name: preset.issuer_name, legal_name: preset.issuer_name })
-                setInsuranceProductSeed({ product_id: preset.product_id, product_name: preset.product_name })
-              }
-              setPresetPaymentMode(preset.payment_mode || '')
-            } else {
-              setPresetPaymentMode('')
-            }
             // MF, FD, GOVT_FD, BOND, INS, and MISC go through special flows
             if (type === 'MF') {
               setStep(4)
@@ -2835,7 +2802,7 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
           }}
           token={token}
           governmentOnly={false}
-          initialIssuerKey={fdIssuerSeed?._key || fdIssuerSeed?.issuer_key || receiptPresets.FD?.issuer_key || ''}
+          initialIssuerKey={fdIssuerSeed?._key || fdIssuerSeed?.issuer_key || ''}
           recentIssuers={recentIssuersByType.FD}
         />
       )}
@@ -2864,7 +2831,7 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
           }}
           token={token}
           issuer={fdIssuerSeed}
-          initialSchemeId={fdSchemeSeed?.scheme_id || (productTypeSeed === 'FD' ? receiptPresets.FD?.scheme_id : '') || ''}
+          initialSchemeId={fdSchemeSeed?.scheme_id || ''}
           recentSchemes={productTypeSeed === 'GOVT_FD' ? [] : recentSchemesByType.FD}
         />
       )}
@@ -2896,8 +2863,8 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
             setStep(5)
           }}
           token={token}
-          initialIssuerKey={ncdBondIssuerSeed?._key || ncdBondIssuerSeed?.issuer_key || receiptPresets.BOND?.issuer_key || ''}
-          initialSchemeId={ncdBondSchemeSeed?.scheme_id || receiptPresets.BOND?.scheme_id || ''}
+          initialIssuerKey={ncdBondIssuerSeed?._key || ncdBondIssuerSeed?.issuer_key || ''}
+          initialSchemeId={ncdBondSchemeSeed?.scheme_id || ''}
           recentSchemes={recentSchemesByType.BOND}
         />
       )}
@@ -2928,8 +2895,8 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
             setStep(5)
           }}
           token={token}
-          initialIssuerKey={insuranceIssuerSeed?._key || receiptPresets.INS?.issuer_key || ''}
-          initialCategory={insuranceProductSeed?.category || receiptPresets.INS?.category || ''}
+          initialIssuerKey={insuranceIssuerSeed?._key || ''}
+          initialCategory={insuranceProductSeed?.category || ''}
           recentIssuers={recentIssuersByType.INS}
         />
       )}
@@ -2943,7 +2910,7 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
           }}
           token={token}
           issuer={insuranceIssuerSeed}
-          initialProductId={insuranceProductSeed?.product_id || receiptPresets.INS?.product_id || ''}
+          initialProductId={insuranceProductSeed?.product_id || ''}
           recentProducts={recentSchemesByType.INS}
         />
       )}
@@ -3006,9 +2973,9 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
             setStep(5)
           }}
           token={token}
-          initialAmcCategoryId={mfSchemeSeed?.selectedAmcCategory?.id || receiptPresets.MF?.mf_amc_category || 'MF'}
-          initialAmcCode={mfSchemeSeed?.selectedAmc?.amc_code || receiptPresets.MF?.amc_code || ''}
-          initialSchemeCode={mfSchemeSeed?.selectedScheme?.scheme_code || receiptPresets.MF?.scheme_code || ''}
+          initialAmcCategoryId={mfSchemeSeed?.selectedAmcCategory?.id || 'MF'}
+          initialAmcCode={mfSchemeSeed?.selectedAmc?.amc_code || ''}
+          initialSchemeCode={mfSchemeSeed?.selectedScheme?.scheme_code || ''}
           initialHasExistingFolio={mfSchemeSeed?.hasExistingFolio}
           initialFolioNumber={mfSchemeSeed?.folioNumber || ''}
           recentAmcs={recentIssuersByType.MF}
@@ -3068,8 +3035,6 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
           data={finalData} 
           onBack={() => setStep(4)} 
           onSave={saveToServer}
-          onSavePreset={savePreset}
-          presetPaymentMode={presetPaymentMode}
           isSaving={isSaving}
           saveError={saveError}
           saveSuccess={saveSuccess}
@@ -3111,8 +3076,6 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
             setStep(needsDetailsStep ? 6 : 5)
           }} 
           onSave={saveToServer}
-          onSavePreset={savePreset}
-          presetPaymentMode={presetPaymentMode}
           isSaving={isSaving}
           saveError={saveError}
           saveSuccess={saveSuccess}

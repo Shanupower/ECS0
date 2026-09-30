@@ -42,6 +42,11 @@ export const REPORT_META = {
     description: 'MF totals grouped by scheme or fund name.',
     filterProfile: 'fullReceipt'
   },
+  'nfo-report': {
+    title: 'NFO Report',
+    description: 'New Fund Offer scheme, fund summaries, client applications, and RM performance.',
+    filterProfile: 'fullReceipt'
+  },
   'sip-report': {
     title: 'SIP Due / End',
     description: 'SIP receipts with product, scheme, client, period, month, and end date.',
@@ -73,13 +78,13 @@ export const REPORT_META = {
   'customer-detail': {
     title: 'Customer Detail Report',
     description:
-      'Browse customers by branch or product, select individuals or include a whole branch, then view breakdowns for the filtered period.',
+      'Browse customers by branch or product, select individuals or include a whole branch.',
     filterProfile: 'customerDetail'
   },
   'receipt-errors': {
     title: 'Duplicate / Error Report',
     description:
-      'Duplicate transactions, receipt numbers, and data-quality issues (missing PAN, mobile, reference, invalid amount).',
+      'Duplicate transactions, duplicate receipts, and invalid amounts.',
     filterProfile: 'fullReceipt'
   },
   'payment-mode': {
@@ -111,10 +116,8 @@ export const USER_ROLE_FILTER_OPTIONS = [
 export const RECEIPT_ERROR_TYPE_OPTIONS = [
   { value: 'duplicate_transaction', label: 'Duplicate transaction' },
   { value: 'duplicate_receipt_number', label: 'Duplicate receipt #' },
-  { value: 'missing_pan', label: 'Missing PAN' },
-  { value: 'missing_mobile', label: 'Missing mobile' },
-  { value: 'blank_reference', label: 'Blank reference' },
-  { value: 'invalid_amount', label: 'Invalid amount' }
+  { value: 'invalid_amount', label: 'Invalid amount' },
+  { value: 'verified_non_duplicate', label: 'Verified non-duplicate' }
 ]
 
 export const RECEIPT_ERROR_TYPE_LABELS = Object.fromEntries(
@@ -157,6 +160,7 @@ export function getInitialReportFilters(slug, { viewMode = '' } = {}) {
     empCodes: [],
     productCategories: [],
     schemeCategories: [],
+    txnTypes: [],
     issuerNames: [],
     schemeNames: [],
     investorIds: [],
@@ -167,6 +171,7 @@ export function getInitialReportFilters(slug, { viewMode = '' } = {}) {
     hideSi: false,
     viewMode: viewMode || '',
     errorTypes: [],
+    verificationStatus: 'non_verified',
     customerSearch: '',
     customerSort: 'name:asc',
     fundSearch: '',
