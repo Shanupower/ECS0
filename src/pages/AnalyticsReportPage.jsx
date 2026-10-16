@@ -7,6 +7,7 @@ import { api } from '../api'
 import { ReportShell, ReportDataTable } from '../features/analytics/components/ReportShell.jsx'
 import { ReportPagination } from '../features/analytics/components/ReportPagination.jsx'
 import { ReportFilterBar } from '../features/analytics/components/ReportFilterBar.jsx'
+import { BranchCategoryMatrixTable } from '../features/analytics/components/BranchCategoryMatrixTable.jsx'
 import { getReportMeta, getInitialReportFilters, RECEIPT_ERROR_TYPE_LABELS } from '../features/analytics/report-meta.js'
 import { Button } from '../components/ui/Button.jsx'
 import { downloadReportFile } from '../features/analytics/lib/report-download.js'
@@ -106,6 +107,15 @@ function formatReportDateTime(value) {
 
 function formatReportCell(value) {
   if (value == null || value === '') return '—'
+  return String(value)
+}
+
+function formatTxnType(value) {
+  if (value == null || value === '') return '—'
+  const s = String(value).trim().toLowerCase()
+  if (s === 'switch' || s === 'switch over' || s === 'switchover' || s === 'switch_over' || s === 'switch-over') {
+    return 'Switch Over'
+  }
   return String(value)
 }
 
@@ -802,7 +812,10 @@ export default function AnalyticsReportPage() {
         }),
         ch.accessor('issuer', { header: 'Issuer' }),
         ch.accessor('scheme_name', { header: 'Scheme' }),
-        ch.accessor('transaction_type', { header: 'Txn type' }),
+        ch.accessor('transaction_type', {
+          header: 'Txn type',
+          cell: (c) => formatTxnType(c.getValue())
+        }),
         ch.accessor('amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
         ch.accessor('collection_credit', { header: 'CC', cell: (c) => formatMoney(c.getValue()) }),
         ch.accessor('incentive_amount', {
@@ -1072,6 +1085,79 @@ export default function AnalyticsReportPage() {
     )
   }
 
+  if (reportSlug === 'branch-category-summary') {
+    const summaryCards = [
+      {
+        label: 'Total Applications',
+        value: formatMoney(payload?.totals?.total_applications ?? 0)
+      },
+      {
+        label: 'Total Amount',
+        value: formatMoney(payload?.totals?.total_collected_amount ?? 0)
+      },
+      {
+        label: 'Product Categories',
+        value: formatMoney((payload?.categories || []).length)
+      }
+    ]
+
+    return (
+      <ReportShell
+        title={meta.title}
+        description={meta.description}
+        summaryCards={summaryCards}
+        filters={
+          <ReportFilterBar
+            {...f}
+            {...appliedFilterHint}
+            onChange={patchFilters}
+            onApply={apply}
+            onReset={resetFilters}
+            token={token}
+            filterProfile={meta.filterProfile}
+            dateBasisOptions={meta.dateBasisOptions}
+            branchOptions={branchOptions}
+            rmOptions={rmOptions}
+            schemeCategoryOptions={schemeCategoryOptions}
+            schemeCategoriesLoading={schemeCategoriesLoading}
+            showIncludePending
+            allowedFilters={isAdminReport ? ['branch_codes', 'emp_codes'] : scope.allowedFilters}
+          />
+        }
+        actions={
+          <>
+            <Button variant="secondary" asChild>
+              <Link to="/analytics">Back</Link>
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => exportReport('csv').catch((e) => setErr(e.message))}>
+              Export CSV
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => exportReport('xlsx').catch((e) => setErr(e.message))}>
+              Export Excel
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => exportReport('pdf').catch((e) => setErr(e.message))}>
+              Export PDF
+            </Button>
+          </>
+        }
+      >
+        {err && (
+          <div className="rounded-xl border border-[var(--error)]/40 bg-[var(--error-muted)] px-4 py-3 text-sm text-[var(--error)]">
+            {err}
+          </div>
+        )}
+        {loading && (
+          <div className="p-8 text-center text-sm text-[var(--dashboard-muted)]">
+            Loading Branch & Category-wise Report…
+          </div>
+        )}
+        {!loading && (
+          <BranchCategoryMatrixTable payload={payload} />
+        )}
+      </ReportShell>
+    )
+  }
+
   if (reportSlug === 'mis-summary') {
     const chartData = (payload?.product_summary || []).map((r) => ({
       name: formatProductCategory(r.product_type),
@@ -1336,7 +1422,10 @@ export default function AnalyticsReportPage() {
           cell: (c) => formatReportDate(c.getValue())
         }),
         ch.accessor('fd_tenure', { header: 'FD Tenure', cell: (c) => formatReportCell(c.getValue()) }),
-        ch.accessor('transaction_type', { header: 'Txn type' }),
+        ch.accessor('transaction_type', {
+          header: 'Txn type',
+          cell: (c) => formatTxnType(c.getValue())
+        }),
         ch.accessor('investment_amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
         ch.accessor('collection_credit', { header: 'CC', cell: (c) => formatMoney(c.getValue()) }),
         ch.accessor('incentive_paid', {
@@ -1370,7 +1459,10 @@ export default function AnalyticsReportPage() {
         ch.accessor('mobile', { header: 'Mobile' }),
         ch.accessor('issuer', { header: 'AMC' }),
         ch.accessor('scheme_name', { header: 'NFO Scheme Name' }),
-        ch.accessor('transaction_type', { header: 'Type' }),
+        ch.accessor('transaction_type', {
+          header: 'Type',
+          cell: (c) => formatTxnType(c.getValue())
+        }),
         ch.accessor('investment_amount', { header: 'Amount', cell: (c) => formatMoney(c.getValue()) }),
         ch.accessor('collection_credit', { header: 'CC', cell: (c) => formatMoney(c.getValue()) }),
         ch.accessor('incentive_paid', {

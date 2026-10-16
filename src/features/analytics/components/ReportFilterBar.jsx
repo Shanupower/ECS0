@@ -592,7 +592,7 @@ export function ReportFilterBar({
       { value: 'SIP', label: 'SIP' },
       { value: 'STP', label: 'STP' },
       { value: 'SWP', label: 'SWP' },
-      { value: 'Switch', label: 'Switch' },
+      { value: 'Switch Over', label: 'Switch Over' },
       { value: 'Redemption', label: 'Redemption' }
     ],
     FD: [
@@ -798,11 +798,12 @@ export function ReportFilterBar({
                     <div className="w-full sm:basis-[40%] shrink-0">
                       <label className="block text-xs font-medium text-[var(--dashboard-muted)] mb-1">Transaction Type</label>
                       <SearchableMultiFilterDropdown
-                        value={txnTypes || []}
+                        value={(txnTypes || []).map((t) => (t === 'Switch' ? 'Switch Over' : t))}
                         options={txnTypeRows}
                         onChange={(vals) => {
                           const validValues = new Set(txnTypeRows.map((r) => r.value))
-                          onChange({ txnTypes: vals.filter((v) => validValues.has(v)) })
+                          const normalized = (vals || []).map((v) => (v === 'Switch' ? 'Switch Over' : v))
+                          onChange({ txnTypes: normalized.filter((v) => validValues.has(v)) })
                         }}
                         filterOptions={(opts, q) => {
                           const lq = String(q || '').trim().toLowerCase()

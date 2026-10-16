@@ -20,7 +20,9 @@ export function filtersToReportQuery(f, { page = 1, pageSize = 25, allowedFilter
     q.scheme_categories = f.schemeCategories.join(',')
   }
   if (Array.isArray(f.txnTypes) && f.txnTypes.length) {
-    q.txn_types = f.txnTypes.join(',')
+    q.txn_types = f.txnTypes
+      .map((t) => (String(t).trim().toLowerCase() === 'switch' ? 'Switch Over' : t))
+      .join(',')
   }
   if (Array.isArray(f.issuerNames) && f.issuerNames.length) {
     q.issuer_names = f.issuerNames.join(',')

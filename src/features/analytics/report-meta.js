@@ -37,6 +37,11 @@ export const REPORT_META = {
     description: 'All product categories grouped by scheme and type, including FD cumulative type.',
     filterProfile: 'fullReceipt'
   },
+  'branch-category-summary': {
+    title: 'Branch & Category-wise Report',
+    description: 'Branch-wise performance across product categories with applications and total amounts.',
+    filterProfile: 'fullReceipt'
+  },
   'mf-fund': {
     title: 'Fund-wise Mutual Fund',
     description: 'MF totals grouped by scheme or fund name.',
