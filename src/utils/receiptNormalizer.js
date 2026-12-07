@@ -151,10 +151,33 @@ export function normalizeReceiptFields(receipt) {
 
   // Investment details (from structured.transaction or flat)
   const catUpper = String(normalized.product_category || '').toUpperCase()
+  const rawTxnType = getValue(
+    'transaction.type',
+    'product_details.fd.application.transaction_type',
+    'txn_type',
+    'txnType',
+    'transaction_type',
+    'transactionType',
+    'fd_transaction_type'
+  )
+  const isStp = String(rawTxnType || '').trim().toUpperCase() === 'STP' || Boolean(
+    getValue('transaction.stp', 'stp_original_amount', 'stpOriginalAmount', 'stp_frequency', 'stp_target_scheme_name')
+  )
+
   if (catUpper === 'FD' || catUpper === 'GOVT_FD') {
     normalized.investment_amount = getValue(
       'product_details.fd.deposit.amount',
       'fd_deposit_amount',
+      'transaction.amount',
+      'investment_amount',
+      'investmentAmount',
+      'amount'
+    )
+  } else if (isStp) {
+    normalized.investment_amount = getValue(
+      'transaction.stp.original_amount',
+      'stp_original_amount',
+      'stpOriginalAmount',
       'transaction.amount',
       'investment_amount',
       'investmentAmount',
@@ -369,7 +392,8 @@ export function normalizeReceiptFields(receipt) {
   normalized.bond_transaction_type = getValue('product_details.bond.transaction.type', 'bond_transaction_type', 'bondTransactionType', 'txn_type', 'txnType')
   normalized.bond_number_of_units = getValue('product_details.bond.transaction.number_of_units', 'bond_number_of_units', 'bondNumberOfUnits')
   normalized.bond_application_number = getValue('product_details.bond.application.number', 'bond_application_number', 'bondApplicationNumber')
-  normalized.bond_form_15g_15h = getValue('product_details.bond.tax.form_15g_15h', 'bond_form_15g_15h', 'bondForm15g15h')
+  normalized.bond_form_121 = getValue('product_details.bond.tax.form_121', 'bond_form_121', 'bondForm121', 'product_details.bond.tax.form_15g_15h', 'bond_form_15g_15h', 'bondForm15g15h')
+  normalized.bond_form_15g_15h = getValue('product_details.bond.tax.form_121', 'bond_form_121', 'bondForm121', 'product_details.bond.tax.form_15g_15h', 'bond_form_15g_15h', 'bondForm15g15h')
 
   // Insurance (from structured.product_details.insurance or flat)
   normalized.insurance_issuer_key = getValue('product_details.insurance.issuer.key', 'insurance_issuer_key', 'insuranceIssuerKey')
@@ -400,9 +424,10 @@ export function normalizeReceiptFields(receipt) {
   normalized.fd_tds_applicable = getValue('product_details.fd.tax.tds_applicable', 'fd_tds_applicable', 'fdTdsApplicable') !== undefined
     ? (getValue('product_details.fd.tax.tds_applicable', 'fd_tds_applicable', 'fdTdsApplicable') || false)
     : null
-  normalized.fd_form_15g_15h = getValue('product_details.fd.tax.form_15g_15h', 'fd_form_15g_15h', 'fdForm15g15h') !== undefined
-    ? (getValue('product_details.fd.tax.form_15g_15h', 'fd_form_15g_15h', 'fdForm15g15h') || false)
+  normalized.fd_form_121 = getValue('product_details.fd.tax.form_121', 'fd_form_121', 'fdForm121', 'product_details.fd.tax.form_15g_15h', 'fd_form_15g_15h', 'fdForm15g15h') !== undefined
+    ? (getValue('product_details.fd.tax.form_121', 'fd_form_121', 'fdForm121', 'product_details.fd.tax.form_15g_15h', 'fd_form_15g_15h', 'fdForm15g15h') || false)
     : null
+  normalized.fd_form_15g_15h = normalized.fd_form_121
 
   // Transaction details (online/offline) (prefer latest flat fields, fall back to structured.payment)
   normalized.entry_mode = getValue(
@@ -428,10 +453,23 @@ export function normalizeReceiptFields(receipt) {
     'transactionNumber'
   )
   normalized.txn_date = getValue(
+    'payment.transaction_date',
+    'onlineTransactionDate',
+    'othersTransactionDate',
     'txn_date',
     'txnDate',
+    'transaction_date',
+    'transactionDate',
     'transaction_details.txn_date',
-    'payment.transaction_date'
+    'transaction_details.date',
+    'bond_transaction_date',
+    'instrument_date',
+    'instrumentDate',
+    'chequeDate',
+    'cheque_date',
+    'sip_start_date',
+    'fd_deposit_date',
+    'insurance_date_of_issue'
   )
   normalized.bank_name = getValue(
     'bank_name',

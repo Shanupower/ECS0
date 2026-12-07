@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { FiCheck, FiTrendingUp, FiShield, FiPieChart, FiAward, FiTool } from 'react-icons/fi'
 import { FaRupeeSign } from 'react-icons/fa'
 
-function StepProductType({ onBack, onNext, presetsByType = {}, usePreset = true, onTogglePreset = null, initialType = '' }) {
+function StepProductType({ onBack, onNext, initialType = '' }) {
   const [productType, setProductType] = useState(initialType)
 
   const productTypes = [
@@ -66,20 +66,6 @@ function StepProductType({ onBack, onNext, presetsByType = {}, usePreset = true,
           )
         })}
       </div>
-
-      {productType && presetsByType[productType] && (
-        <div className="mb-4 rounded-xl border border-[var(--warn)]/40 bg-[var(--warn-muted)] p-4">
-          <label className="flex items-center gap-3 text-[var(--dashboard-text)]">
-            <input
-              type="checkbox"
-              checked={usePreset}
-              onChange={() => onTogglePreset && onTogglePreset(!usePreset)}
-              className="w-4 h-4 rounded border-[var(--dashboard-border)] text-[var(--dashboard-primary)]"
-            />
-            Use preset for {presetsByType[productType]?.label || productType}
-          </label>
-        </div>
-      )}
 
       <div className="flex flex-wrap gap-3 justify-between items-center mt-4">
         <button type="button" className="receipt-step-ghost-btn px-4 py-2.5 text-sm font-medium" onClick={onBack}>

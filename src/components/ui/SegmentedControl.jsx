@@ -9,11 +9,12 @@ import { cn } from '../../utils/cn'
  * @param {(value: string) => void} props.onChange
  * @param {string} [props.className]
  */
-export function SegmentedControl({ options, value, onChange, className }) {
+export function SegmentedControl({ options, value, onChange, className, fullWidth = false }) {
   return (
     <div
       className={cn(
-        'inline-flex rounded-pill border border-[var(--stroke)] bg-[var(--card-bg)] p-0.5',
+        fullWidth ? 'flex w-full' : 'inline-flex',
+        'rounded-input border border-[var(--stroke)] bg-[var(--card-bg-opaque)] p-1 min-h-[46px] items-center',
         className
       )}
       role="tablist"
@@ -26,9 +27,10 @@ export function SegmentedControl({ options, value, onChange, className }) {
           aria-selected={value === opt.value}
           onClick={() => onChange(opt.value)}
           className={cn(
-            'rounded-pill px-4 py-2 text-caption font-medium transition-colors',
+            'rounded-[8px] px-3 sm:px-4 py-2 text-caption font-medium transition-colors text-center whitespace-nowrap',
+            fullWidth && 'flex-1',
             value === opt.value
-              ? 'bg-[var(--dashboard-primary)] text-white shadow-sm'
+              ? 'bg-[var(--dashboard-primary)] text-white shadow-sm font-semibold'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--card-hover)]'
           )}
         >

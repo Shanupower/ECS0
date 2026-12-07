@@ -162,6 +162,7 @@ export const api={
   deleteReceiptDraft:(t,id)=>req(`/api/receipt-drafts/${id}`,{method:'DELETE',token:t}),
   getRecentReceipts:(t,limit=10)=>req('/api/receipts/recent',{token:t,query:{limit}}),
   checkReceiptDuplicate:(t,params)=>req('/api/receipts/check-duplicate',{token:t,query:params}),
+  verifyReceiptDuplicate:(t,id,verified=true)=>req(`/api/receipts/${id}/verify-duplicate`,{method:'PATCH',token:t,json:{verified}}),
   
   // Customer/Investor endpoints
   listCustomers:(t,q)=>req('/api/customers',{token:t,query:q}),
@@ -351,8 +352,11 @@ export const api={
   getCategoryMinimums:()=>req('/api/schemes/category-minimums'),
   updateCategoryMinimums:(t,minimums)=>req('/api/schemes/category-minimums',{method:'PUT',token:t,json:{minimums}}),
   listAMCs:(t)=>req('/api/schemes/amcs',{token:t}),
-  getSchemesByAMC:(t,amc_code,amc_category)=>{
-    const qs = amc_category ? `?amc_category=${encodeURIComponent(amc_category)}` : ''
+  getSchemesByAMC:(t,amc_code,amc_category,includeInactive=false)=>{
+    const params = new URLSearchParams()
+    if (amc_category) params.set('amc_category', amc_category)
+    if (includeInactive) params.set('include_inactive', 'true')
+    const qs = params.toString() ? `?${params.toString()}` : ''
     return req(`/api/schemes/amc/${amc_code}${qs}`,{token:t})
   },
   getScheme:(t,scheme_code)=>req(`/api/schemes/${scheme_code}`,{token:t}),
@@ -595,7 +599,9 @@ export const api={
   reportsMisTransactions:(t,q)=>req('/api/reports/mis-transactions',{token:t,query:q}),
   reportsProductDetail:(t,q)=>req('/api/reports/product-detail',{token:t,query:q}),
   reportsCategorySummary:(t,q)=>req('/api/reports/category-summary',{token:t,query:q}),
+  reportsBranchCategorySummary:(t,q)=>req('/api/reports/branch-category-summary',{token:t,query:q}),
   reportsMfFund:(t,q)=>req('/api/reports/mf-fund',{token:t,query:q}),
+  reportsNfoReport:(t,q)=>req('/api/reports/nfo-report',{token:t,query:q}),
   reportsSipReport:(t,q)=>req('/api/reports/sip-report',{token:t,query:q}),
   reportsFdMaturity:(t,q)=>req('/api/reports/fd-maturity',{token:t,query:q}),
   reportsPendingReceipts:(t,q)=>req('/api/reports/pending-receipts',{token:t,query:q}),
@@ -605,5 +611,19 @@ export const api={
   reportsCustomerDetailCustomerIds:(t,q)=>req('/api/reports/customer-detail/customers',{token:t,query:{...q,ids_only:'1'}}),
   reportsPaymentMode:(t,q)=>req('/api/reports/payment-mode',{token:t,query:q}),
   reportsUserLogin:(t,q)=>req('/api/reports/user-login',{token:t,query:q}),
-  reportsUserRoleAccess:(t,q)=>req('/api/reports/user-role-access',{token:t,query:q})
+  reportsUserRoleAccess:(t,q)=>req('/api/reports/user-role-access',{token:t,query:q}),
+
+  // -------------------------------------------------------------------------
+  // CC & SI Rules Engine (/api/cc-si-rules/*)
+  // -------------------------------------------------------------------------
+  getCCSIRules: (t, q) => req('/api/cc-si-rules', { token: t, query: q }),
+  createCCSIRule: (t, data) => req('/api/cc-si-rules', { method: 'POST', token: t, json: data }),
+  updateCCSIRule: (t, id, data) => req('/api/cc-si-rules/' + id, { method: 'PUT', token: t, json: data }),
+  deleteCCSIRule: (t, id) => req('/api/cc-si-rules/' + id, { method: 'DELETE', token: t }),
+  evaluateCCSIRule: (t, payload) => req('/api/cc-si-rules/evaluate', { method: 'POST', token: t, json: payload }),
+  seedDefaultCCSIRules: (t) => req('/api/cc-si-rules/seed-defaults', { method: 'POST', token: t }),
+  recalculateReceiptsCCSI: (t, payload) => req('/api/cc-si-rules/recalculate-receipts', { method: 'POST', token: t, json: payload }),
+  bulkImportCCSIRules: (t, payload) => req('/api/cc-si-rules/bulk-import', { method: 'POST', token: t, json: payload })
 }
+
+export default api

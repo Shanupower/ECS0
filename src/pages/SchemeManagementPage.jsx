@@ -16,6 +16,7 @@ import {
 import bondCategories from '../data/bond_categories.json'
 import { MF_AMC_CATEGORIES, formatMinInvestment, mergeCategoryMinimums } from '../data/mf_amc_categories'
 import DatePickerInput from '../components/ui/DatePickerInput.jsx'
+import { CCSIRulesView } from './CCSIRulesPage.jsx'
 
 /** Life insurance subcategory options for scheme management */
 const LIFE_SUBCATEGORIES = [
@@ -78,6 +79,18 @@ export default function SchemeManagementPage() {
   const [editingAMC, setEditingAMC] = useState(null)
   const [editingScheme, setEditingScheme] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const tabParam = params.get('tab')
+    if (tabParam) {
+      const upper = tabParam.toUpperCase()
+      if (upper === 'CC_SI_RULES' || upper === 'CC_SI' || upper === 'CC_RULES') {
+        setActiveTab('CC_SI_RULES')
+      }
+    }
+  }, [])
+
   useEffect(() => {
     setSearchQuery('')
     setFdIssuerTypeFilter('all')
@@ -353,6 +366,7 @@ export default function SchemeManagementPage() {
     women_bonus_bps: 0,
     renewal_bonus_bps: 0,
     tds_applicable: true,
+    show_form121_option: true,
     show_form15g15h_option: true,
     is_active: true,
     // CC/SI now managed at rate-slab level; keep here only for backward compatibility (not edited in UI)
@@ -659,7 +673,7 @@ useEffect(() => {
     setError('')
 
     try {
-      const result = await api.getSchemesByAMC(token, amc_code)
+      const result = await api.getSchemesByAMC(token, amc_code, null, true)
       const list = Array.isArray(result) ? result : (result?.schemes ?? [])
       setSchemes(list)
     } catch (err) {
@@ -902,6 +916,7 @@ useEffect(() => {
       const schemeCategory = selectedAmc?.amc_category ?? selectedAmc?.categories?.[0] ?? 'MF'
       const payload = {
         ...schemeFormData,
+        is_active: schemeFormData.is_active !== false,
         amc_category: schemeCategory,
         cc: schemeFormData.cc !== undefined ? schemeFormData.cc : null,
         si: schemeFormData.si !== undefined ? schemeFormData.si : null
@@ -947,7 +962,8 @@ useEffect(() => {
       is_nfo: false,
       nfo_validity: '',
       cc: 0,
-      si: 0
+      si: 0,
+      is_active: true
     })
     setShowVariantPreview(false)
     setVariantPreviewData([])
@@ -982,7 +998,8 @@ useEffect(() => {
       is_nfo: scheme.is_nfo || false,
       nfo_validity: scheme.nfo_validity || '',
       cc: scheme.cc || 0,
-      si: scheme.si || 0
+      si: scheme.si || 0,
+      is_active: scheme.is_active !== false
     })
     setShowVariantPreview(false) // Don't show variant preview when editing
   }
@@ -1209,6 +1226,7 @@ useEffect(() => {
       women_bonus_bps: 0,
       renewal_bonus_bps: 0,
       tds_applicable: true,
+      show_form121_option: true,
       show_form15g15h_option: true,
       is_active: true,
       cc: 0,
@@ -1427,7 +1445,8 @@ useEffect(() => {
       women_bonus_bps: scheme.women_bonus_bps || 0,
       renewal_bonus_bps: scheme.renewal_bonus_bps || 0,
       tds_applicable: scheme.tds_applicable || true,
-      show_form15g15h_option: scheme.show_form15g15h_option || true,
+      show_form121_option: scheme.show_form121_option ?? scheme.show_form15g15h_option ?? true,
+      show_form15g15h_option: scheme.show_form121_option ?? scheme.show_form15g15h_option ?? true,
       is_active: scheme.is_active !== undefined ? scheme.is_active : true,
       cc: scheme.cc || 0,
       si: scheme.si || 0,
@@ -5001,12 +5020,12 @@ useEffect(() => {
                     <label className="flex items-center space-x-2">
                       <input
                         type="checkbox"
-                        checked={fdSchemeFormData.show_form15g15h_option}
-                        onChange={(e) => setFdSchemeFormData({ ...fdSchemeFormData, show_form15g15h_option: e.target.checked })}
+                        checked={fdSchemeFormData.show_form121_option ?? fdSchemeFormData.show_form15g15h_option}
+                        onChange={(e) => setFdSchemeFormData({ ...fdSchemeFormData, show_form121_option: e.target.checked, show_form15g15h_option: e.target.checked })}
                         className="w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500"
                       />
                       <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        Show Form 15G/15H option
+                        Show Form 121 option
                       </span>
                     </label>
                     <label className="flex items-center space-x-2">
@@ -5431,6 +5450,20 @@ useEffect(() => {
                         </div>
                       </>
                     )}
+
+                    <div>
+                      <label className="flex items-center space-x-2">
+                        <input
+                          type="checkbox"
+                          checked={schemeFormData.is_active !== false}
+                          onChange={(e) => setSchemeFormData({ ...schemeFormData, is_active: e.target.checked })}
+                          className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                        />
+                        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                          Active Scheme (available for new receipts)
+                        </span>
+                      </label>
+                    </div>
 
                     {isSimpleEditingSchemeCategory && (
                       <div>
@@ -6062,9 +6095,25 @@ useEffect(() => {
             >
               Misc Services
             </button>
+            {isAdmin && (
+              <button
+                onClick={() => setActiveTab('CC_SI_RULES')}
+                className={`px-4 py-3 text-sm font-medium transition-colors ${
+                  activeTab === 'CC_SI_RULES'
+                    ? 'text-gray-900 dark:text-white border-b-2 border-red-600'
+                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                CC & SI Rules
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {activeTab === 'CC_SI_RULES' && isAdmin && (
+        <CCSIRulesView />
+      )}
 
       {/* Error */}
       {error && (
@@ -7305,12 +7354,12 @@ useEffect(() => {
                   <label className="flex items-center space-x-2">
                     <input
                       type="checkbox"
-                      checked={fdSchemeFormData.show_form15g15h_option}
-                      onChange={(e) => setFdSchemeFormData({ ...fdSchemeFormData, show_form15g15h_option: e.target.checked })}
+                      checked={fdSchemeFormData.show_form121_option ?? fdSchemeFormData.show_form15g15h_option}
+                      onChange={(e) => setFdSchemeFormData({ ...fdSchemeFormData, show_form121_option: e.target.checked, show_form15g15h_option: e.target.checked })}
                       className="w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500"
                     />
                     <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                      Show Form 15G/15H option
+                      Show Form 121 option
                     </span>
                   </label>
                   <label className="flex items-center space-x-2">

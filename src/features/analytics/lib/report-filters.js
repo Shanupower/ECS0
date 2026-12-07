@@ -19,6 +19,11 @@ export function filtersToReportQuery(f, { page = 1, pageSize = 25, allowedFilter
   if (Array.isArray(f.schemeCategories) && f.schemeCategories.length) {
     q.scheme_categories = f.schemeCategories.join(',')
   }
+  if (Array.isArray(f.txnTypes) && f.txnTypes.length) {
+    q.txn_types = f.txnTypes
+      .map((t) => (String(t).trim().toLowerCase() === 'switch' ? 'Switch Over' : t))
+      .join(',')
+  }
   if (Array.isArray(f.issuerNames) && f.issuerNames.length) {
     q.issuer_names = f.issuerNames.join(',')
   }
@@ -35,6 +40,7 @@ export function filtersToReportQuery(f, { page = 1, pageSize = 25, allowedFilter
   if (f.hideCc) q.hide_cc = '1'
   if (f.hideSi) q.hide_si = '1'
   if (Array.isArray(f.errorTypes) && f.errorTypes.length) q.error_type = f.errorTypes.join(',')
+  if (f.verificationStatus) q.verification_status = f.verificationStatus
   if (Array.isArray(f.roleFilters) && f.roleFilters.length) q.roles = f.roleFilters.join(',')
   if (f.activeOnly) q.active_only = '1'
   if (f.includeImpersonation) q.include_impersonation = '1'

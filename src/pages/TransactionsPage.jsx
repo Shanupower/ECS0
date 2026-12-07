@@ -9,12 +9,12 @@ import { normalizeReceiptsArray } from '../utils/receiptNormalizer'
 import { Card, Button, EmptyState, Skeleton, SegmentedControl, Chip } from '../components/ui'
 import DatePickerInput from '../components/ui/DatePickerInput.jsx'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, LineChart, Line, CartesianGrid, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
-import { 
-  FiClock, 
-  FiFilter, 
-  FiEye, 
-  FiTrash2, 
-  FiRotateCw, 
+import {
+  FiClock,
+  FiFilter,
+  FiEye,
+  FiTrash2,
+  FiRotateCw,
   FiRefreshCw,
   FiAlertCircle,
   FiUser,
@@ -41,6 +41,38 @@ import {
 } from 'react-icons/fi'
 import { FaRupeeSign } from 'react-icons/fa'
 
+function getIdentifierInfo(receipt) {
+  if (!receipt) return { shortLabel: 'Folio / Policy', fullLabel: 'Folio / Policy Number', value: '' }
+  const cat = String(receipt.product_category || receipt.productCategory || '').toUpperCase()
+
+  if (cat === 'INS') {
+    return {
+      shortLabel: 'Policy No',
+      fullLabel: 'Policy Number',
+      value: receipt.insurance_policy_number || receipt.folio_policy_no || ''
+    }
+  }
+
+  if (['FD', 'GOVT_FD', 'BOND', 'NCD', 'MISC'].includes(cat)) {
+    return {
+      shortLabel: 'App No',
+      fullLabel: 'Application Number',
+      value:
+        receipt.fd_application_number ||
+        receipt.product_details?.fd?.application?.number ||
+        receipt.bond_application_number ||
+        receipt.folio_policy_no ||
+        ''
+    }
+  }
+
+  return {
+    shortLabel: 'Folio No',
+    fullLabel: 'Folio Number',
+    value: receipt.folio_policy_no || receipt.folio_number || ''
+  }
+}
+
 export default function TransactionsPage() {
   const { token, user } = useAuth()
   const navigate = useNavigate()
@@ -63,16 +95,16 @@ export default function TransactionsPage() {
       from: todayStr,
       to: todayStr,
       category: params.get('category') || '',
-    status: params.get('status') || '',
-    txn_type: '',
-    emp_code: '',
-    branch_code: params.get('branch') || '',
-    search: '',
-    amount_min: '',
-    amount_max: '',
-    size: 20,
-    sort: 'created_at:desc'
-  };
+      status: params.get('status') || '',
+      txn_type: '',
+      emp_code: '',
+      branch_code: params.get('branch') || '',
+      search: '',
+      amount_min: '',
+      amount_max: '',
+      size: 20,
+      sort: 'created_at:desc'
+    };
   });
   const [branches, setBranches] = useState([])
   const [loadingBranches, setLoadingBranches] = useState(false)
@@ -218,7 +250,7 @@ export default function TransactionsPage() {
 
   const loadSummary = async () => {
     if (!token) return
-    
+
     setLoadingSummary(true)
     try {
       const txnType = filters.category === 'MF' ? filters.txn_type : ''
@@ -240,10 +272,10 @@ export default function TransactionsPage() {
           return undefined
         })()
       }
-      
+
       // Remove undefined values
       Object.keys(query).forEach(key => query[key] === undefined && delete query[key])
-      
+
       const summaryData = await api.getTransactionSummary(token, query)
       setSummary(summaryData)
     } catch (err) {
@@ -255,12 +287,12 @@ export default function TransactionsPage() {
 
   const loadReceipts = async () => {
     if (!token) return
-    
+
     const isLoadMore = pagination.page > 1
     if (isLoadMore) setLoadingMore(true)
     else setLoading(true)
     setError('')
-    
+
     try {
       const txnType = filters.category === 'MF' ? filters.txn_type : ''
       // Create a clean query object with all filters
@@ -285,12 +317,12 @@ export default function TransactionsPage() {
         page: pagination.page,
         size: filters.size || 20
       }
-      
+
       // Remove undefined values
       Object.keys(query).forEach(key => query[key] === undefined && delete query[key])
-      
+
       let result
-      
+
       // Handle branch users - they should use branch receipts endpoint
       if (isBranchUser && user?.branch_code) {
         result = await api.getBranchReceipts(token, user.branch_code, query)
@@ -331,7 +363,7 @@ export default function TransactionsPage() {
       } else {
         result = await api.listReceipts(token, query)
       }
-      
+
       let receiptsData = []
       if (Array.isArray(result)) {
         receiptsData = result
@@ -339,16 +371,16 @@ export default function TransactionsPage() {
       } else if (result.items && Array.isArray(result.items)) {
         // Handle the new API response structure: {items: [], page: 1, size: 20, total: 2}
         receiptsData = result.items
-        setPagination(prev => ({ 
-          ...prev, 
+        setPagination(prev => ({
+          ...prev,
           total: result.total || result.items.length,
           hasMore: result.items.length === result.size
         }))
       } else if (result.data && Array.isArray(result.data)) {
         // Handle legacy response structure: {data: [], total: 2}
         receiptsData = result.data
-        setPagination(prev => ({ 
-          ...prev, 
+        setPagination(prev => ({
+          ...prev,
           total: result.total || result.data.length,
           hasMore: result.hasMore || false
         }))
@@ -360,14 +392,14 @@ export default function TransactionsPage() {
           try {
             const receiptId = receipt._key || receipt.id
             if (!receiptId) return receipt
-            
+
             // Fetch media files for this receipt
             const mediaResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/receipts/${receiptId}/media`, {
               headers: {
                 'Authorization': `Bearer ${token}`
               }
             })
-            
+
             if (mediaResponse.ok) {
               const mediaFiles = await mediaResponse.json()
               return { ...receipt, media_files: mediaFiles }
@@ -378,10 +410,10 @@ export default function TransactionsPage() {
           return receipt
         })
       )
-      
+
       // Normalize all receipts to use consistent field names (backward compatibility)
       let normalizedReceipts = normalizeReceiptsArray(receiptsWithMedia)
-      
+
       // Apply amount range filter on frontend
       if (filters.amount_min || filters.amount_max) {
         normalizedReceipts = normalizedReceipts.filter(receipt => {
@@ -391,7 +423,7 @@ export default function TransactionsPage() {
           return true
         })
       }
-      
+
       setReceipts(prev => (isLoadMore ? [...prev, ...normalizedReceipts] : normalizedReceipts))
     } catch (err) {
       console.error('Error loading receipts:', err)
@@ -458,22 +490,22 @@ export default function TransactionsPage() {
   useEffect(() => {
     const checkForMessages = () => {
       const forceRefresh = localStorage.getItem('receipt_force_refresh')
-      
+
       if (forceRefresh === 'true') {
         // Force refresh the receipts list and drafts
         loadReceipts()
         loadDrafts()
         localStorage.removeItem('receipt_force_refresh')
       }
-      
+
       // Check for success message
       const successMsg = localStorage.getItem('receipt_success_message')
       const successTimestamp = localStorage.getItem('receipt_success_timestamp')
-      
+
       if (successMsg && successTimestamp) {
         const messageTime = parseInt(successTimestamp)
         const currentTime = Date.now()
-        
+
         // Show message if it's less than 5 seconds old
         if (currentTime - messageTime < 5000) {
           setSuccessMessage(successMsg)
@@ -486,15 +518,15 @@ export default function TransactionsPage() {
           localStorage.removeItem('receipt_success_timestamp')
         }
       }
-      
+
       // Check for error message
       const errorMsg = localStorage.getItem('receipt_error_message')
       const errorTimestamp = localStorage.getItem('receipt_error_timestamp')
-      
+
       if (errorMsg && errorTimestamp) {
         const messageTime = parseInt(errorTimestamp)
         const currentTime = Date.now()
-        
+
         // Show message if it's less than 5 seconds old
         if (currentTime - messageTime < 5000) {
           setErrorMessage(errorMsg)
@@ -515,46 +547,59 @@ export default function TransactionsPage() {
         localStorage.removeItem('receipt_upload_error')
       }
     }
-    
+
     checkForMessages()
   }, [])
 
   const receiptHasBonus = (receipt) =>
     Number(receipt?.additional_cc || 0) !== 0 || Number(receipt?.additional_si || 0) !== 0
 
-  const canAddBonus = (receipt) => isAdmin && !receipt?.deleted_at && !receiptHasBonus(receipt)
+  const canAddBonus = (receipt) => isAdmin && !receipt?.deleted_at
 
   const handleAddBonus = (receipt) => {
-    if (!canAddBonus(receipt)) {
-      toast.error('Bonus points cannot be changed once added.')
-      return
-    }
+    if (!canAddBonus(receipt)) return
     setSelectedReceipt(receipt)
-    setBonusData({ additional_cc: 0, additional_si: 0 })
+    setBonusData({
+      additional_cc: Number(receipt.additional_cc) || 0,
+      additional_si: Number(receipt.additional_si) || 0
+    })
     setShowBonusModal(true)
   }
 
-  const handleSaveBonus = async () => {
+  const handleSaveBonus = async (customBonusData) => {
     if (!selectedReceipt || !token) return
-    if (!canAddBonus(selectedReceipt)) {
-      toast.error('Bonus points cannot be changed once added.')
-      return
-    }
-    if (Number(bonusData.additional_cc || 0) === 0 && Number(bonusData.additional_si || 0) === 0) {
-      toast.error('Enter at least one bonus amount.')
+    if (!canAddBonus(selectedReceipt)) return
+
+    const dataToSend = customBonusData || bonusData
+    const addCC = Math.max(0, Number(dataToSend.additional_cc) || 0)
+    const addSI = Math.max(0, Number(dataToSend.additional_si) || 0)
+
+    if (Number(dataToSend.additional_cc) < 0 || Number(dataToSend.additional_si) < 0) {
+      toast.error('Bonus amounts cannot be negative.')
       return
     }
 
     try {
-      await api.updateReceiptBonus(token, selectedReceipt._key || selectedReceipt.id, bonusData)
+      await api.updateReceiptBonus(token, selectedReceipt._key || selectedReceipt.id, {
+        additional_cc: addCC,
+        additional_si: addSI
+      })
       setShowBonusModal(false)
       setSelectedReceipt(null)
       setBonusData({ additional_cc: 0, additional_si: 0 })
-      toast.success('Bonus updated successfully')
+      toast.success(
+        addCC === 0 && addSI === 0
+          ? 'Bonus removed successfully'
+          : 'Bonus updated successfully'
+      )
       loadReceipts()
     } catch (err) {
       toast.error(err.message || 'Failed to update bonus')
     }
+  }
+
+  const handleRemoveBonus = async () => {
+    await handleSaveBonus({ additional_cc: 0, additional_si: 0 })
   }
 
   const handleCloseBonusModal = () => {
@@ -569,6 +614,8 @@ export default function TransactionsPage() {
   const getReceiptStatus = (receipt) => receipt?.status || receipt?.transaction_status || 'Pending'
 
   const canDeleteReceipt = (receipt) => !receipt?.deleted_at && getReceiptStatus(receipt) !== 'Completed'
+
+  const canEditReceipt = (receipt) => !receipt?.deleted_at && (isAdmin || getReceiptStatus(receipt) !== 'Completed')
 
   const handleDelete = async (receiptId, reason = 'deleted by user') => {
     const receipt = receipts.find((r) => (r._key || r.id) === receiptId)
@@ -597,7 +644,7 @@ export default function TransactionsPage() {
 
   const handleStatusChange = async (receiptId, newStatus) => {
     if (!confirm(`Are you sure you want to change the status to ${newStatus}?`)) return
-    
+
     try {
       await api.updateReceiptStatus(token, receiptId, newStatus)
       await loadReceipts() // Reload the list
@@ -614,23 +661,23 @@ export default function TransactionsPage() {
 
   const handleConfirmReject = async () => {
     if (!selectedReceipt || !token) return
-    
+
     if (!rejectRemark.trim()) {
       toast.error('Please provide a reason for rejection')
       return
     }
-    
+
     try {
       // Update status to Failed
       await api.updateReceiptStatus(token, selectedReceipt._key || selectedReceipt.id, 'Failed')
-      
+
       // Update receipt with rejection remark
       await api.updateReceipt(token, selectedReceipt._key || selectedReceipt.id, {
         rejection_remark: rejectRemark.trim(),
         rejected_at: new Date().toISOString(),
         rejected_by: user?.emp_code || user?.id
       })
-      
+
       setShowRejectModal(false)
       setSelectedReceipt(null)
       setRejectRemark('')
@@ -643,6 +690,10 @@ export default function TransactionsPage() {
   }
 
   const handleEdit = (receipt) => {
+    if (!canEditReceipt(receipt)) {
+      toast.error('Completed receipts can only be edited by an Administrator.')
+      return
+    }
     setSelectedReceipt(receipt)
     // Pre-populate edit data with current receipt values (receipt is already normalized)
     const normalizeMfTxnTypeForEdit = (raw) => {
@@ -673,6 +724,8 @@ export default function TransactionsPage() {
         '',
       folio_policy_no:
         receipt.folio_policy_no ||
+        receipt.fd_application_number ||
+        receipt.product_details?.fd?.application?.number ||
         receipt.insurance_policy_number ||
         receipt.bond_application_number ||
         '',
@@ -719,7 +772,7 @@ export default function TransactionsPage() {
 
   const handleSaveEdit = async () => {
     if (!selectedReceipt || !token || !editData) return
-    
+
     try {
       await api.updateReceipt(token, selectedReceipt._key || selectedReceipt.id, editData)
       setShowEditModal(false)
@@ -741,15 +794,15 @@ export default function TransactionsPage() {
           'Authorization': `Bearer ${token}`
         }
       })
-      
+
       if (!response.ok) {
         throw new Error('Failed to fetch document')
       }
-      
+
       const blob = await response.blob()
       const url = window.URL.createObjectURL(blob)
       window.open(url, '_blank')
-      
+
       // Clean up the URL after a delay
       setTimeout(() => window.URL.revokeObjectURL(url), 1000)
     } catch (err) {
@@ -765,14 +818,14 @@ export default function TransactionsPage() {
           'Authorization': `Bearer ${token}`
         }
       })
-      
+
       if (!response.ok) {
         throw new Error('Failed to download document')
       }
-      
+
       const blob = await response.blob()
       const url = window.URL.createObjectURL(blob)
-      
+
       // Create download link
       const link = document.createElement('a')
       link.href = url
@@ -780,7 +833,7 @@ export default function TransactionsPage() {
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
-      
+
       // Clean up the URL after a delay
       setTimeout(() => window.URL.revokeObjectURL(url), 1000)
     } catch (err) {
@@ -852,10 +905,10 @@ export default function TransactionsPage() {
     // Check transaction type
     const txnType = receipt.txn_type || ''
     const isSwitchOverType = txnType === 'Switch Over' || txnType === 'SwitchOver' || txnType === 'SWITCH_OVER' || txnType === 'switch_over'
-    
+
     // Also check if switch_to_scheme_name exists (alternative detection method)
     const hasSwitchToScheme = receipt.switch_to_scheme_name
-    
+
     return isSwitchOverType || !!hasSwitchToScheme
   }
 
@@ -867,14 +920,27 @@ export default function TransactionsPage() {
     if (isSwitchOver(receipt)) {
       const fromName = receipt.switch_from_scheme_name || receipt.scheme_name || receipt.fd_scheme_name
       const toName = receipt.switch_to_scheme_name || receipt.scheme_name || receipt.fd_scheme_name
-      
+
       if (fromName && toName && fromName !== toName) {
         return `${fromName} → ${toName}`
       }
-      
+
       // Fallback: at least show the "to" scheme
       return toName || fromName || 'N/A'
     }
+
+    // For STP transactions, show "from → to" if target scheme exists
+    const txnType = String(receipt.txn_type || receipt.transaction_type || receipt.mode || '').trim().toUpperCase()
+    const isStp = txnType === 'STP' || Boolean(receipt.stp_target_scheme_name || receipt.stp_frequency || receipt.transaction?.stp)
+    if (isStp) {
+      const sourceName = receipt.scheme_name || receipt.fd_scheme_name
+      const targetName = receipt.stp_target_scheme_name || receipt.transaction?.stp?.to_scheme_name
+      if (sourceName && targetName && sourceName !== targetName) {
+        return `${sourceName} → ${targetName}`
+      }
+      return targetName || sourceName || 'N/A'
+    }
+
     // For regular transactions, show the normal scheme name
     return receipt.fd_scheme_name || receipt.scheme_name || 'N/A'
   }
@@ -947,9 +1013,9 @@ export default function TransactionsPage() {
         </span>
       )
     }
-    
+
     const status = receipt.status || receipt.transaction_status || 'Pending'
-    
+
     if (status === 'Completed') {
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-pill text-caption font-semibold bg-[var(--success-muted)] text-[var(--success)] border border-[var(--success)]/30">
@@ -989,7 +1055,7 @@ export default function TransactionsPage() {
             ? (filters.emp_code || undefined)
             : (user?.role === 'manager')
               ? (viewScope === 'mine' ? (user?.emp_code || undefined) : (filters.emp_code || undefined))
-            : undefined,
+              : undefined,
         status: filters.status || undefined,
         category: filters.category || undefined,
         txn_type: txnType || undefined,
@@ -1139,7 +1205,7 @@ export default function TransactionsPage() {
                   <td>${esc(r.pan || '—')}</td>
                   <td>${esc(getReceiptProductCategoryLabel(r))}</td>
                   <td>${esc(r.scheme_name || '—')}</td>
-                  <td>${esc(r.folio_policy_no || '—')}</td>
+                  <td>${esc(getIdentifierInfo(r).value || '—')}</td>
                   <td>${esc(r.transaction_type || '—')}</td>
                   <td>${esc(r.mode || '—')}</td>
                   <td>${esc(formatCurrency(effectiveInvestmentAmountForReceipt(r) ?? 0))}</td>
@@ -1198,6 +1264,7 @@ export default function TransactionsPage() {
         <Button variant="secondary" icon={loading ? <FiRefreshCw className="w-4 h-4 animate-spin" /> : <FiRefreshCw className="w-4 h-4" />} onClick={loadReceipts} disabled={loading}>
           Refresh
         </Button>
+
         <div className="relative group">
           <Button
             variant="secondary"
@@ -1377,7 +1444,7 @@ export default function TransactionsPage() {
           </Card>
         </div>
       )}
-      
+
       {/* Filters */}
       <Card padding="md" hover={false}>
         <div className="flex items-center mb-3 sm:mb-4">
@@ -1467,7 +1534,7 @@ export default function TransactionsPage() {
             )}
           </div>
         )}
-        
+
         {/* Search Bar */}
         <div className="mb-4">
           <label className="block text-label text-[var(--text-secondary)] mb-2">Search</label>
@@ -1485,56 +1552,59 @@ export default function TransactionsPage() {
           </div>
         </div>
 
-        {/* Quick Date - SegmentedControl */}
-        <div className="mb-4">
-          <label className="block text-label text-[var(--text-secondary)] mb-2">Quick select</label>
-          <SegmentedControl
-            options={[
-              { value: 'today', label: 'Today' },
-              { value: 'week', label: 'This Week' },
-              { value: 'month', label: 'This Month' },
-              { value: 'quarter', label: 'This Quarter' },
-              { value: 'halfyear', label: 'Last 6 months' },
-              { value: 'year', label: 'This Year' }
-            ]}
-            value={(() => {
-              const today = new Date()
-              const fromDate = parseDateInput(filters.from)
-              const toDate = parseDateInput(filters.to)
-              const todayStr = formatDateForInput(today)
-              if (filters.from === todayStr && filters.to === todayStr) return 'today'
-              const weekRange = getQuickRange('week')
-              const monthRange = getQuickRange('month')
-              const quarterRange = getQuickRange('quarter')
-              const halfYearRange = getQuickRange('halfyear')
-              if (filters.from === weekRange.from && filters.to === weekRange.to) return 'week'
-              if (filters.from === monthRange.from && filters.to === monthRange.to) return 'month'
-              if (filters.from === quarterRange.from && filters.to === quarterRange.to) return 'quarter'
-              if (filters.from === halfYearRange.from && filters.to === halfYearRange.to) return 'halfyear'
-              const yearStart = `${today.getFullYear()}-01-01`
-              if (filters.from === yearStart && filters.to === todayStr) return 'year'
-              return ''
-            })()}
-            onChange={(value) => {
-              const range = getQuickRange(value)
-              setFilters(prev => ({ ...prev, from: range.from, to: range.to }))
-            }}
-          />
-        </div>
+        {/* Quick Date and Status Controls - Expanded to fill the row */}
+        <div className="mb-4 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+          <div className="lg:col-span-7 xl:col-span-7 flex flex-col">
+            <label className="block text-label text-[var(--text-secondary)] mb-2">Quick select</label>
+            <SegmentedControl
+              fullWidth
+              options={[
+                { value: 'today', label: 'Today' },
+                { value: 'week', label: 'This Week' },
+                { value: 'month', label: 'This Month' },
+                { value: 'quarter', label: 'This Quarter' },
+                { value: 'halfyear', label: 'Last 6 months' },
+                { value: 'year', label: 'This Year' }
+              ]}
+              value={(() => {
+                const today = new Date()
+                const fromDate = parseDateInput(filters.from)
+                const toDate = parseDateInput(filters.to)
+                const todayStr = formatDateForInput(today)
+                if (filters.from === todayStr && filters.to === todayStr) return 'today'
+                const weekRange = getQuickRange('week')
+                const monthRange = getQuickRange('month')
+                const quarterRange = getQuickRange('quarter')
+                const halfYearRange = getQuickRange('halfyear')
+                if (filters.from === weekRange.from && filters.to === weekRange.to) return 'week'
+                if (filters.from === monthRange.from && filters.to === monthRange.to) return 'month'
+                if (filters.from === quarterRange.from && filters.to === quarterRange.to) return 'quarter'
+                if (filters.from === halfYearRange.from && filters.to === halfYearRange.to) return 'halfyear'
+                const yearStart = `${today.getFullYear()}-01-01`
+                if (filters.from === yearStart && filters.to === todayStr) return 'year'
+                return ''
+              })()}
+              onChange={(value) => {
+                const range = getQuickRange(value)
+                setFilters(prev => ({ ...prev, from: range.from, to: range.to }))
+              }}
+            />
+          </div>
 
-        {/* Status - SegmentedControl */}
-        <div className="mb-4">
-          <label className="block text-label text-[var(--text-secondary)] mb-2">Status</label>
-          <SegmentedControl
-            options={[
-              { value: '', label: 'All' },
-              { value: 'Pending', label: 'Pending' },
-              { value: 'Completed', label: 'Completed' },
-              { value: 'Failed', label: 'Failed' }
-            ]}
-            value={filters.status || ''}
-            onChange={(value) => setFilters(prev => ({ ...prev, status: value }))}
-          />
+          <div className="lg:col-span-5 xl:col-span-5 flex flex-col">
+            <label className="block text-label text-[var(--text-secondary)] mb-2">Status</label>
+            <SegmentedControl
+              fullWidth
+              options={[
+                { value: '', label: 'All' },
+                { value: 'Pending', label: 'Pending' },
+                { value: 'Completed', label: 'Completed' },
+                { value: 'Failed', label: 'Failed' }
+              ]}
+              value={filters.status || ''}
+              onChange={(value) => setFilters(prev => ({ ...prev, status: value }))}
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1571,22 +1641,20 @@ export default function TransactionsPage() {
                 <button
                   type="button"
                   onClick={() => setDateBasis('receipt')}
-                  className={`flex-1 px-3 py-3 rounded-input border text-sm font-medium transition-colors ${
-                    dateBasis === 'receipt'
-                      ? 'border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent)]'
-                      : 'border-[var(--stroke)] bg-[var(--card-bg-opaque)] text-[var(--text-primary)] hover:bg-[var(--card-hover)]'
-                  }`}
+                  className={`flex-1 px-3 py-3 rounded-input border text-sm font-medium transition-colors ${dateBasis === 'receipt'
+                    ? 'border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent)]'
+                    : 'border-[var(--stroke)] bg-[var(--card-bg-opaque)] text-[var(--text-primary)] hover:bg-[var(--card-hover)]'
+                    }`}
                 >
                   Receipt Date
                 </button>
                 <button
                   type="button"
                   onClick={() => setDateBasis('transaction')}
-                  className={`flex-1 px-3 py-3 rounded-input border text-sm font-medium transition-colors ${
-                    dateBasis === 'transaction'
-                      ? 'border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent)]'
-                      : 'border-[var(--stroke)] bg-[var(--card-bg-opaque)] text-[var(--text-primary)] hover:bg-[var(--card-hover)]'
-                  }`}
+                  className={`flex-1 px-3 py-3 rounded-input border text-sm font-medium transition-colors ${dateBasis === 'transaction'
+                    ? 'border-[var(--accent)] bg-[var(--accent-muted)] text-[var(--accent)]'
+                    : 'border-[var(--stroke)] bg-[var(--card-bg-opaque)] text-[var(--text-primary)] hover:bg-[var(--card-hover)]'
+                    }`}
                 >
                   Transaction Date
                 </button>
@@ -1823,15 +1891,14 @@ export default function TransactionsPage() {
                           </>
                         )}
                         {receipt.scheme_option && receipt.product_category === 'MF' && (
-                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${
-                            receipt.scheme_option === 'GROWTH' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' :
+                          <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${receipt.scheme_option === 'GROWTH' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' :
                             receipt.scheme_option === 'IDCW_PAYOUT' ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300' :
-                            'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300'
-                          }`}>
-                            {receipt.scheme_option === 'GROWTH' ? 'G' : 
-                             receipt.scheme_option === 'IDCW_PAYOUT' ? 'IP' : 
-                             receipt.scheme_option === 'IDCW_REINVEST' ? 'IR' : 
-                             receipt.scheme_option}
+                              'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300'
+                            }`}>
+                            {receipt.scheme_option === 'GROWTH' ? 'G' :
+                              receipt.scheme_option === 'IDCW_PAYOUT' ? 'IP' :
+                                receipt.scheme_option === 'IDCW_REINVEST' ? 'IR' :
+                                  receipt.scheme_option}
                           </span>
                         )}
                       </div>
@@ -1917,23 +1984,23 @@ export default function TransactionsPage() {
                       )}
                       {(isAdmin || (receipt.emp_code || receipt.empCode) === user?.emp_code) &&
                         (receipt.deleted_at || canDeleteReceipt(receipt)) && (
-                        <button
-                          onClick={() => (receipt.deleted_at ? handleRestore(receipt._key || receipt.id) : handleDelete(receipt._key || receipt.id))}
-                          className="inline-flex items-center justify-center px-3 py-2 border border-red-300 dark:border-red-600 text-xs font-medium rounded-lg text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/40 hover:bg-red-100 dark:hover:bg-red-900/60 min-w-[calc(50%-0.25rem)] sm:min-w-0 flex-1 sm:flex-none"
-                        >
-                          {receipt.deleted_at ? (
-                            <>
-                              <FiRotateCw className="w-3.5 h-3.5 mr-1.5" />
-                              Restore
-                            </>
-                          ) : (
-                            <>
-                              <FiTrash2 className="w-3.5 h-3.5 mr-1.5" />
-                              Delete
-                            </>
-                          )}
-                        </button>
-                      )}
+                          <button
+                            onClick={() => (receipt.deleted_at ? handleRestore(receipt._key || receipt.id) : handleDelete(receipt._key || receipt.id))}
+                            className="inline-flex items-center justify-center px-3 py-2 border border-red-300 dark:border-red-600 text-xs font-medium rounded-lg text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/40 hover:bg-red-100 dark:hover:bg-red-900/60 min-w-[calc(50%-0.25rem)] sm:min-w-0 flex-1 sm:flex-none"
+                          >
+                            {receipt.deleted_at ? (
+                              <>
+                                <FiRotateCw className="w-3.5 h-3.5 mr-1.5" />
+                                Restore
+                              </>
+                            ) : (
+                              <>
+                                <FiTrash2 className="w-3.5 h-3.5 mr-1.5" />
+                                Delete
+                              </>
+                            )}
+                          </button>
+                        )}
                     </div>
                   </div>
                 </div>
@@ -1942,28 +2009,43 @@ export default function TransactionsPage() {
           </div>
 
           {/* Desktop Table View */}
-          <div className="hidden sm:block overflow-x-auto max-h-[65vh] overflow-y-auto">
-            <table className="w-full table-auto">
-              <thead className="bg-[var(--card-hover)] sticky top-0 z-10 border-b-2 border-[var(--stroke)]">
-                <tr>
-                  <th className="px-2 py-3 text-center text-table-header w-[35px]"></th>
-                  <th className="px-3 py-3 text-left text-table-header">Receipt #</th>
-                  <th className="px-3 py-3 text-left text-table-header">Investor / Product</th>
-                  <th className="px-3 py-3 text-left text-table-header">Employee</th>
-                  <th className="px-3 py-3 text-left text-table-header">Branch</th>
-                  <th className="px-3 py-3 text-left text-table-header">Date</th>
-                  <th className="px-3 py-3 text-right text-table-header">Amount</th>
+          <div className="hidden sm:block">
+            {/* Static Table Header (outside scroll container) */}
+            <table className="w-full table-fixed">
+              <thead className="bg-[var(--card-bg-opaque)] shadow-sm">
+                <tr className="border-b-2 border-[var(--stroke)]">
+                  <th className="px-2 py-3 text-center text-table-header w-[65px]"></th>
+                  <th className="px-3 py-3 text-left text-table-header w-[14%]">Receipt #</th>
+                  <th className="px-3 py-3 text-left text-table-header w-[37%]">Investor / Product</th>
+                  <th className="px-3 py-3 text-left text-table-header w-[15%]">Employee</th>
+                  <th className="px-3 py-3 text-left text-table-header w-[12%]">Branch</th>
+                  <th className="px-3 py-3 text-left text-table-header w-[8%]">Date</th>
+                  <th className="pl-3 pr-8 py-3 text-right text-table-header w-[12%]">Amount</th>
                 </tr>
               </thead>
-              <tbody className="bg-[var(--canvas)] divide-y divide-[var(--stroke)]">
+            </table>
+
+            {/* Scrollable Table Body (Scrollbar starts strictly below the table header) */}
+            <div className="overflow-x-hidden max-h-[60vh] overflow-y-auto">
+              <table className="w-full table-fixed">
+                <colgroup>
+                  <col className="w-[65px]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[37%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[8%]" />
+                  <col className="w-[12%]" />
+                </colgroup>
+                <tbody className="bg-[var(--canvas)] divide-y divide-[var(--stroke)]">
                 {receipts.map((receipt) => {
                   const receiptId = receipt._key || receipt.id
                   const isExpanded = expandedRows.has(receiptId)
                   const hasBonus = Number(receipt.additional_cc || 0) !== 0 || Number(receipt.additional_si || 0) !== 0
-                  
+
                   return (
                     <React.Fragment key={receiptId}>
-                      <tr 
+                      <tr
                         className={`hover:opacity-80 cursor-pointer transition-all group ${getRowBackgroundColor(receipt)}`}
                         onClick={() => toggleRow(receiptId)}
                       >
@@ -1983,7 +2065,7 @@ export default function TransactionsPage() {
                             </button>
                           </div>
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="px-3 py-3 ">
                           <div className="flex items-center gap-2">
                             <div className="font-semibold text-sm text-gray-900 dark:text-white tracking-tight">
                               {receipt.receipt_no || receipt.receiptNo}
@@ -2004,11 +2086,10 @@ export default function TransactionsPage() {
                               </div>
                               <div className="text-xs text-gray-500 dark:text-dark-400 truncate">{receipt.investor_id || receipt.investorId}</div>
                             </div>
+                            <div className="text-xs font-medium text-gray-700 dark:text-dark-300 break-words leading-snug" title={getDisplaySchemeName(receipt)}>
+                              {getDisplaySchemeName(receipt)}
+                            </div>
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <div className="text-xs font-medium text-gray-700 dark:text-dark-300 truncate" title={getDisplaySchemeName(receipt)}>
-                                {getDisplaySchemeName(receipt)}
-                              </div>
-                              <span className="text-gray-400 dark:text-dark-500">•</span>
                               <span className="text-xs text-gray-600 dark:text-dark-400">
                                 {getReceiptProductCategoryLabel(receipt)}
                               </span>
@@ -2021,15 +2102,14 @@ export default function TransactionsPage() {
                               {receipt.scheme_option && receipt.product_category === 'MF' && (
                                 <>
                                   <span className="text-gray-400 dark:text-dark-500">•</span>
-                                  <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${
-                                    receipt.scheme_option === 'GROWTH' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' :
+                                  <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium ${receipt.scheme_option === 'GROWTH' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' :
                                     receipt.scheme_option === 'IDCW_PAYOUT' ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300' :
-                                    'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300'
-                                  }`}>
-                                    {receipt.scheme_option === 'GROWTH' ? 'G' : 
-                                     receipt.scheme_option === 'IDCW_PAYOUT' ? 'IP' : 
-                                     receipt.scheme_option === 'IDCW_REINVEST' ? 'IR' : 
-                                     receipt.scheme_option}
+                                      'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300'
+                                    }`}>
+                                    {receipt.scheme_option === 'GROWTH' ? 'G' :
+                                      receipt.scheme_option === 'IDCW_PAYOUT' ? 'IP' :
+                                        receipt.scheme_option === 'IDCW_REINVEST' ? 'IR' :
+                                          receipt.scheme_option}
                                   </span>
                                 </>
                               )}
@@ -2038,10 +2118,10 @@ export default function TransactionsPage() {
                         </td>
                         <td className="px-3 py-3">
                           <div>
-                            <div className="font-medium text-sm text-gray-900 dark:text-white truncate" title={receipt.employee_name || receipt.employeeName}>
+                            <div className="font-medium text-sm text-gray-900 dark:text-white line-clamp-2 break-words leading-tight" title={receipt.employee_name || receipt.employeeName}>
                               {receipt.employee_name || receipt.employeeName || '—'}
                             </div>
-                            <div className="text-xs text-gray-500 dark:text-dark-400 truncate">{receipt.emp_code || receipt.empCode || '—'}</div>
+                            <div className="text-xs text-gray-500 dark:text-dark-400 truncate mt-0.5">{receipt.emp_code || receipt.empCode || '—'}</div>
                           </div>
                         </td>
                         <td className="px-3 py-3">
@@ -2057,7 +2137,7 @@ export default function TransactionsPage() {
                             {getReceiptProductCategoryLabel(receipt)}
                           </div>
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="pl-3 pr-8 py-3">
                           <div className="text-right">
                             <div className="text-base font-bold text-gray-900 dark:text-white">
                               {formatCurrency(effectiveInvestmentAmountForReceipt(receipt) ?? 0)}
@@ -2065,7 +2145,7 @@ export default function TransactionsPage() {
                           </div>
                         </td>
                       </tr>
-                      
+
                       {/* Expanded Row */}
                       {isExpanded && (
                         <tr className="bg-[var(--card-hover)]/50 border-l-4 border-[var(--accent)]">
@@ -2094,8 +2174,8 @@ export default function TransactionsPage() {
                                   <p className="font-medium text-gray-900 dark:text-white">{receipt.txn_type || receipt.transaction_type || '—'}</p>
                                 </div>
                                 <div>
-                                  <span className="text-gray-500 dark:text-gray-400">Folio / Policy</span>
-                                  <p className="font-medium text-gray-900 dark:text-white">{receipt.folio_policy_no || receipt.insurance_policy_number || '—'}</p>
+                                  <span className="text-gray-500 dark:text-gray-400">{getIdentifierInfo(receipt).shortLabel}</span>
+                                  <p className="font-medium text-gray-900 dark:text-white">{getIdentifierInfo(receipt).value || '—'}</p>
                                 </div>
                                 {(receipt.switch_from_scheme_name || receipt.switch_to_scheme_name) && (
                                   <>
@@ -2129,6 +2209,46 @@ export default function TransactionsPage() {
                                       <div>
                                         <span className="text-gray-500 dark:text-gray-400">STP start date</span>
                                         <p className="font-medium text-gray-900 dark:text-white">{formatDate(receipt.stp_start_date)}</p>
+                                      </div>
+                                    )}
+                                    {(receipt.stp_amount != null && receipt.stp_amount !== '') && (
+                                      <div>
+                                        <span className="text-gray-500 dark:text-gray-400">STP amount</span>
+                                        <p className="font-medium text-gray-900 dark:text-white">{formatCurrency(receipt.stp_amount)}</p>
+                                      </div>
+                                    )}
+                                    {(receipt.period_installments || receipt.sip_stp_swp_period) && (
+                                      <div>
+                                        <span className="text-gray-500 dark:text-gray-400">No. of installments</span>
+                                        <p className="font-medium text-gray-900 dark:text-white">{receipt.period_installments || receipt.sip_stp_swp_period}</p>
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+                                {((String(receipt.txn_type || receipt.transaction_type || '').trim().toUpperCase() === 'SIP' || receipt.sip_frequency) && String(receipt.txn_type || receipt.transaction_type || '').trim().toUpperCase() !== 'STP') && (
+                                  <>
+                                    {receipt.sip_frequency && (
+                                      <div>
+                                        <span className="text-gray-500 dark:text-gray-400">SIP frequency</span>
+                                        <p className="font-medium text-gray-900 dark:text-white">{receipt.sip_frequency}</p>
+                                      </div>
+                                    )}
+                                    {receipt.sip_start_date && (
+                                      <div>
+                                        <span className="text-gray-500 dark:text-gray-400">SIP start date</span>
+                                        <p className="font-medium text-gray-900 dark:text-white">{formatDate(receipt.sip_start_date)}</p>
+                                      </div>
+                                    )}
+                                    {receipt.sip_end_date && (
+                                      <div>
+                                        <span className="text-gray-500 dark:text-gray-400">SIP end date</span>
+                                        <p className="font-medium text-gray-900 dark:text-white">{receipt.sip_is_perpetual ? 'Perpetual' : formatDate(receipt.sip_end_date)}</p>
+                                      </div>
+                                    )}
+                                    {(receipt.period_installments || receipt.sip_stp_swp_period) && (
+                                      <div>
+                                        <span className="text-gray-500 dark:text-gray-400">No. of installments</span>
+                                        <p className="font-medium text-gray-900 dark:text-white">{receipt.period_installments || receipt.sip_stp_swp_period}</p>
                                       </div>
                                     )}
                                   </>
@@ -2213,7 +2333,7 @@ export default function TransactionsPage() {
                                   </div>
                                 )}
                               </div>
-                              
+
                               {/* Documents Section */}
                               <div className="flex flex-col gap-2 flex-1 min-w-0">
                                 <div className="text-label text-[var(--text-muted)] uppercase tracking-wider">Documents</div>
@@ -2271,7 +2391,7 @@ export default function TransactionsPage() {
                                   <FiEye className="w-3.5 h-3.5 mr-1.5" />
                                   View Details
                                 </button>
-                                {!receipt.deleted_at && (receipt.status || receipt.transaction_status || 'Pending') === 'Pending' && (
+                                {canEditReceipt(receipt) && (
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation()
@@ -2316,7 +2436,7 @@ export default function TransactionsPage() {
                                     className="inline-flex items-center px-3 py-1.5 border border-orange-300 dark:border-orange-600 text-xs font-medium rounded-md text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-900/40 hover:bg-orange-100 dark:hover:bg-orange-900/60 transition-all hover:shadow-sm"
                                   >
                                     <FiAward className="w-3.5 h-3.5 mr-1.5" />
-                                    Bonus
+                                    {receiptHasBonus(receipt) ? 'Edit Bonus' : 'Bonus'}
                                   </button>
                                 )}
                                 {(receipt.deleted_at || canDeleteReceipt(receipt)) && (
@@ -2351,7 +2471,8 @@ export default function TransactionsPage() {
               </tbody>
             </table>
           </div>
-          
+        </div>
+
           {receipts.length === 0 && (
             <EmptyState
               icon={<FiClock className="w-12 h-12 mx-auto text-[var(--text-muted)]" />}
@@ -2361,7 +2482,7 @@ export default function TransactionsPage() {
               secondaryAction={<Button variant="secondary" onClick={() => navigate('/receipts')}>Create receipt</Button>}
             />
           )}
-          
+
           {/* Pagination */}
           {pagination.hasMore && (
             <div className="px-4 sm:px-6 py-3 sm:py-4 border-t border-[var(--stroke)]">
@@ -2404,7 +2525,7 @@ export default function TransactionsPage() {
                   <FiX className="w-5 h-5" />
                 </button>
               </div>
-              
+
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
@@ -2423,7 +2544,7 @@ export default function TransactionsPage() {
                   </p>
                 </div>
               </div>
-              
+
               <div className="flex justify-end space-x-3 mt-6">
                 <button
                   onClick={() => {
@@ -2595,7 +2716,7 @@ export default function TransactionsPage() {
                   <FiX className="w-5 h-5" />
                 </button>
               </div>
-              
+
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
@@ -2634,7 +2755,7 @@ export default function TransactionsPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Folio/Policy Number
+                      {getIdentifierInfo(selectedReceipt).fullLabel}
                     </label>
                     <input
                       type="text"
@@ -2889,33 +3010,8 @@ export default function TransactionsPage() {
                       inputClassName="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
                     />
                   </div>
-                  <div className="md:col-span-2">
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Transaction Notes
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={editData.transaction_notes || ''}
-                      onChange={(e) => setEditData({ ...editData, transaction_notes: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent resize-none"
-                      placeholder="Any notes about this transaction"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Account Last 4 Digits
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={4}
-                      value={editData.account_last4 || ''}
-                      onChange={(e) => setEditData({ ...editData, account_last4: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
-                    />
-                  </div>
                 </div>
               </div>
-              
               <div className="flex justify-end space-x-3 mt-6">
                 <button
                   onClick={() => {
@@ -2941,76 +3037,116 @@ export default function TransactionsPage() {
       )}
 
       {/* Bonus Modal */}
-      {showBonusModal && selectedReceipt && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-dark-800 rounded-lg shadow-xl max-w-md w-full">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                  Add Bonus - Receipt {selectedReceipt.receipt_no || selectedReceipt.receiptNo}
-                </h2>
-                <button
-                  onClick={handleCloseBonusModal}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                >
-                  <FiX className="w-5 h-5" />
-                </button>
-              </div>
-              
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Additional CC (Commission Credit)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={bonusData.additional_cc}
-                    onChange={(e) => setBonusData({ ...bonusData, additional_cc: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                  />
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Current CC: ₹{(Number((selectedReceipt.collection_credit ?? selectedReceipt.cc ?? selectedReceipt.calculations?.collection_credit ?? selectedReceipt.calculations?.cc ?? ((selectedReceipt.cc_amount || 0) + (selectedReceipt.additional_cc || 0))) || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </p>
+      {showBonusModal && selectedReceipt && (() => {
+        const existingBonusCC = Number(selectedReceipt.additional_cc) || 0
+        const existingBonusSI = Number(selectedReceipt.additional_si) || 0
+        const hasExistingBonus = existingBonusCC > 0 || existingBonusSI > 0
+
+        const baseCC = (typeof selectedReceipt.cc_amount === 'number' && Number.isFinite(selectedReceipt.cc_amount))
+          ? Number(selectedReceipt.cc_amount)
+          : (typeof selectedReceipt.total_cc === 'number' && Number.isFinite(selectedReceipt.total_cc))
+            ? Math.max(0, Number(selectedReceipt.total_cc) - existingBonusCC)
+            : Math.max(0, Number(selectedReceipt.collection_credit ?? selectedReceipt.cc ?? selectedReceipt.calculations?.collection_credit ?? selectedReceipt.calculations?.cc ?? 0) - existingBonusCC)
+
+        const baseSI = (typeof selectedReceipt.si_amount === 'number' && Number.isFinite(selectedReceipt.si_amount))
+          ? Number(selectedReceipt.si_amount)
+          : (typeof selectedReceipt.total_si === 'number' && Number.isFinite(selectedReceipt.total_si))
+            ? Math.max(0, Number(selectedReceipt.total_si) - existingBonusSI)
+            : Math.max(0, Number(selectedReceipt.service_income ?? selectedReceipt.si ?? selectedReceipt.calculations?.service_income ?? selectedReceipt.calculations?.si ?? 0) - existingBonusSI)
+
+        const currentInputCC = Math.max(0, Number(bonusData.additional_cc) || 0)
+        const currentInputSI = Math.max(0, Number(bonusData.additional_si) || 0)
+
+        return (
+          <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-md w-full border border-gray-200 dark:border-gray-700">
+              <div className="p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+                    {hasExistingBonus ? 'Edit Bonus' : 'Add Bonus'} - Receipt {selectedReceipt.receipt_no || selectedReceipt.receiptNo}
+                  </h2>
+                  <button
+                    onClick={handleCloseBonusModal}
+                    className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
+                  >
+                    <FiX className="w-5 h-5" />
+                  </button>
                 </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Additional SI (Service Income)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={bonusData.additional_si}
-                    onChange={(e) => setBonusData({ ...bonusData, additional_si: parseFloat(e.target.value) || 0 })}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                  />
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Current SI: ₹{((selectedReceipt.si_amount || 0) + (selectedReceipt.additional_si || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </p>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                      Additional CC (Commission Credit)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={bonusData.additional_cc === 0 ? '' : bonusData.additional_cc}
+                      placeholder="0.00"
+                      onChange={(e) => setBonusData({ ...bonusData, additional_cc: e.target.value === '' ? 0 : parseFloat(e.target.value) || 0 })}
+                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+                    />
+                    <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      <span>Base CC: ₹{baseCC.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      <span>New Total: ₹{(baseCC + currentInputCC).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                      Additional SI (Service Income)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={bonusData.additional_si === 0 ? '' : bonusData.additional_si}
+                      placeholder="0.00"
+                      onChange={(e) => setBonusData({ ...bonusData, additional_si: e.target.value === '' ? 0 : parseFloat(e.target.value) || 0 })}
+                      className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
+                    />
+                    <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      <span>Base SI: ₹{baseSI.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      <span>New Total: ₹{(baseSI + currentInputSI).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={handleCloseBonusModal}
-                  className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveBonus}
-                  className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700"
-                >
-                  Save Bonus
-                </button>
+
+                <div className="flex items-center justify-between mt-6">
+                  <div>
+                    {hasExistingBonus && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveBonus}
+                        className="inline-flex items-center px-3.5 py-2 border border-red-300 dark:border-red-600 text-sm font-medium rounded-xl text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/40 hover:bg-red-100 dark:hover:bg-red-900/60 transition-all hover:shadow-sm"
+                      >
+                        <FiTrash2 className="w-4 h-4 mr-1.5" />
+                        <span>Remove Bonus</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex space-x-3">
+                    <button
+                      onClick={handleCloseBonusModal}
+                      className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 font-medium transition-all"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => handleSaveBonus()}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition-all flex items-center space-x-2 shadow-sm"
+                    >
+                      <FiSave size={18} />
+                      <span>Save Bonus</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
     </div>
   )
 }

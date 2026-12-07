@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button.jsx'
 import DataExportSection from '../features/analytics/components/DataExportSection.jsx'
 import { resolveAnalyticsScope } from '../constants/analytics-access.js'
 import { isKnownReportSlug, normalizeReportSlug } from '../features/analytics/report-slugs.js'
+import { REPORT_META } from '../features/analytics/report-meta.js'
 
 export default function AnalyticsDashboardPage() {
   const { token, user } = useAuth()
@@ -88,6 +89,9 @@ export default function AnalyticsDashboardPage() {
                     r.id || (r.path ? String(r.path).split('/').filter(Boolean).pop() : '')
                   )
                   if (!isKnownReportSlug(slug)) return null
+                  const meta = REPORT_META[slug]
+                  const cardTitle = meta?.title || r.title
+                  const cardDesc = meta?.description || r.description
                   return (
                     <Card
                       key={r.id}
@@ -99,8 +103,8 @@ export default function AnalyticsDashboardPage() {
                             <Icon className="h-5 w-5" aria-hidden />
                           </div>
                           <div className="min-w-0">
-                            <CardTitle className="text-base">{r.title}</CardTitle>
-                            <CardDescription className="mt-1 line-clamp-3">{r.description}</CardDescription>
+                            <CardTitle className="text-base">{cardTitle}</CardTitle>
+                            <CardDescription className="mt-1 line-clamp-3">{cardDesc}</CardDescription>
                           </div>
                         </div>
                       </CardHeader>
