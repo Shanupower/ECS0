@@ -1499,7 +1499,14 @@ export default function AnalyticsReportPage() {
         }),
         ch.accessor('emp_code', { header: 'RM' }),
         ch.accessor('product_category', { header: 'Product', cell: (c) => formatProductCategory(c.getValue()) }),
-        ch.accessor('status', { header: 'Status' })
+        ch.accessor('status', { header: 'Status' }),
+        ch.accessor('transaction_date', {
+          header: 'Transaction Date',
+          cell: (c) => {
+            const v = c.getValue()
+            return v ? String(v).slice(0, 10) : '—'
+          }
+        })
       ]
     }
   } else if (reportSlug === 'mf-fund') {
