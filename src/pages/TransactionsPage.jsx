@@ -155,7 +155,7 @@ export default function TransactionsPage() {
   }
   const getQuickRange = (value) => {
     const today = new Date()
-    const to = formatDateForInput(today)
+    let to = formatDateForInput(today)
     let from = to
 
     if (value === 'week') {
@@ -167,6 +167,9 @@ export default function TransactionsPage() {
     } else if (value === 'month') {
       const d = new Date(today.getFullYear(), today.getMonth(), 1)
       from = formatDateForInput(d)
+    } else if (value === 'lastmonth') {
+      from = formatDateForInput(new Date(today.getFullYear(), today.getMonth() - 1, 1))
+      to = formatDateForInput(new Date(today.getFullYear(), today.getMonth(), 0))
     } else if (value === 'quarter') {
       const quarterStartMonth = Math.floor(today.getMonth() / 3) * 3
       const d = new Date(today.getFullYear(), quarterStartMonth, 1)
@@ -1552,16 +1555,18 @@ export default function TransactionsPage() {
           </div>
         </div>
 
-        {/* Quick Date and Status Controls - Expanded to fill the row */}
-        <div className="mb-4 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
-          <div className="lg:col-span-7 xl:col-span-7 flex flex-col">
+        {/* Quick Date and Status Controls - Stacked compact pill bars */}
+        <div className="mb-4 space-y-4">
+          <div className="flex flex-col items-start">
             <label className="block text-label text-[var(--text-secondary)] mb-2">Quick select</label>
             <SegmentedControl
-              fullWidth
+              pill
+              className="max-w-full overflow-x-auto"
               options={[
                 { value: 'today', label: 'Today' },
                 { value: 'week', label: 'This Week' },
                 { value: 'month', label: 'This Month' },
+                { value: 'lastmonth', label: 'Last Month' },
                 { value: 'quarter', label: 'This Quarter' },
                 { value: 'halfyear', label: 'Last 6 months' },
                 { value: 'year', label: 'This Year' }
@@ -1574,10 +1579,12 @@ export default function TransactionsPage() {
                 if (filters.from === todayStr && filters.to === todayStr) return 'today'
                 const weekRange = getQuickRange('week')
                 const monthRange = getQuickRange('month')
+                const lastMonthRange = getQuickRange('lastmonth')
                 const quarterRange = getQuickRange('quarter')
                 const halfYearRange = getQuickRange('halfyear')
                 if (filters.from === weekRange.from && filters.to === weekRange.to) return 'week'
                 if (filters.from === monthRange.from && filters.to === monthRange.to) return 'month'
+                if (filters.from === lastMonthRange.from && filters.to === lastMonthRange.to) return 'lastmonth'
                 if (filters.from === quarterRange.from && filters.to === quarterRange.to) return 'quarter'
                 if (filters.from === halfYearRange.from && filters.to === halfYearRange.to) return 'halfyear'
                 const yearStart = `${today.getFullYear()}-01-01`
@@ -1591,10 +1598,11 @@ export default function TransactionsPage() {
             />
           </div>
 
-          <div className="lg:col-span-5 xl:col-span-5 flex flex-col">
+          <div className="flex flex-col items-start">
             <label className="block text-label text-[var(--text-secondary)] mb-2">Status</label>
             <SegmentedControl
-              fullWidth
+              pill
+              className="max-w-full overflow-x-auto"
               options={[
                 { value: '', label: 'All' },
                 { value: 'Pending', label: 'Pending' },

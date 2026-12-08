@@ -600,6 +600,7 @@ export const api={
   reportsProductDetail:(t,q)=>req('/api/reports/product-detail',{token:t,query:q}),
   reportsCategorySummary:(t,q)=>req('/api/reports/category-summary',{token:t,query:q}),
   reportsBranchCategorySummary:(t,q)=>req('/api/reports/branch-category-summary',{token:t,query:q}),
+  reportsBranchCc:(t,q)=>req('/api/reports/branch-cc-report',{token:t,query:q}),
   reportsMfFund:(t,q)=>req('/api/reports/mf-fund',{token:t,query:q}),
   reportsNfoReport:(t,q)=>req('/api/reports/nfo-report',{token:t,query:q}),
   reportsSipReport:(t,q)=>req('/api/reports/sip-report',{token:t,query:q}),

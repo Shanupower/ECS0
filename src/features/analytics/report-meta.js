@@ -25,7 +25,8 @@ export const REPORT_META = {
   'mis-transactions': {
     title: 'Detailed Transaction MIS',
     description: 'Line-level receipts with optional grouping by product, AMC, branch, or RM.',
-    filterProfile: 'fullReceipt'
+    filterProfile: 'fullReceipt',
+    defaultDateRangeMode: 'this_month'
   },
   'product-detail': {
     title: 'Product-wise Detail',
@@ -40,6 +41,11 @@ export const REPORT_META = {
   'branch-category-summary': {
     title: 'Branch & Category-wise Report',
     description: 'Branch-wise performance across product categories with applications and total amounts.',
+    filterProfile: 'fullReceipt'
+  },
+  'branch-cc-report': {
+    title: 'Branch CC Report',
+    description: 'All branches sorted A–Z with receipt counts, CC collection totals, and grand total.',
     filterProfile: 'fullReceipt'
   },
   'mf-fund': {
@@ -145,6 +151,16 @@ export function defaultDateRange() {
   }
 }
 
+export function defaultCurrentMonthDateRange() {
+  const now = new Date()
+  const from = new Date(now.getFullYear(), now.getMonth(), 1)
+  const to = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  return {
+    from: toLocalYmd(from),
+    to: toLocalYmd(to)
+  }
+}
+
 export function defaultFutureDateRange(months = 6) {
   const from = new Date()
   const to = new Date(from)
@@ -157,7 +173,11 @@ export function defaultFutureDateRange(months = 6) {
 
 export function getInitialReportFilters(slug, { viewMode = '' } = {}) {
   const meta = getReportMeta(slug)
-  const dateRange = meta.defaultFutureMonths ? defaultFutureDateRange(meta.defaultFutureMonths) : defaultDateRange()
+  const dateRange = meta.defaultFutureMonths
+    ? defaultFutureDateRange(meta.defaultFutureMonths)
+    : meta.defaultDateRangeMode === 'this_month'
+      ? defaultCurrentMonthDateRange()
+      : defaultDateRange()
   return {
     ...dateRange,
     dateBasis: meta.defaultDateBasis || 'receipt',

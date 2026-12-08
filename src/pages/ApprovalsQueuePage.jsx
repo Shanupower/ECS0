@@ -130,6 +130,11 @@ export default function ApprovalsQueuePage() {
     return ids
   }, [teams, myId])
 
+  const visibleTeams = useMemo(
+    () => (isAdmin ? teams : teams.filter((t) => myTeamIds.has(String(t.id || t._key)))),
+    [isAdmin, teams, myTeamIds]
+  )
+
   const load = useCallback(async () => {
     if (!token) return
     setLoading(true)
@@ -388,20 +393,37 @@ export default function ApprovalsQueuePage() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-nowrap">
-            {/* Team Dropdown Filter */}
-            <select
-              value={selectedTeamId}
-              onChange={(e) => { setSelectedTeamId(e.target.value); setPage(1); }}
-              aria-label="Filter by Team"
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--stroke)] bg-[var(--card-bg-opaque)] text-xs sm:text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer whitespace-nowrap"
-            >
-              <option value="">All Teams</option>
-              {teams.map((t) => (
-                <option key={t.id || t._key} value={String(t.id || t._key)}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+            {/* Team Dropdown Filter — admins see all teams; members only see their own approval team(s) */}
+            {(isAdmin || visibleTeams.length > 0) && (
+              <select
+                value={selectedTeamId}
+                onChange={(e) => { setSelectedTeamId(e.target.value); setPage(1); }}
+                aria-label="Filter by Team"
+                className="px-2.5 py-1.5 rounded-lg border border-[var(--stroke)] bg-[var(--card-bg-opaque)] text-xs sm:text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer whitespace-nowrap"
+              >
+                {isAdmin ? (
+                  <>
+                    <option value="">All Teams</option>
+                    {visibleTeams.map((t) => (
+                      <option key={t.id || t._key} value={String(t.id || t._key)}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </>
+                ) : visibleTeams.length === 1 ? (
+                  <option value="">{visibleTeams[0].name}</option>
+                ) : (
+                  <>
+                    <option value="">All My Teams</option>
+                    {visibleTeams.map((t) => (
+                      <option key={t.id || t._key} value={String(t.id || t._key)}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </>
+                )}
+              </select>
+            )}
 
             {(selectedTeamId || statusFilter || search) && (
               <Button variant="secondary" size="sm" onClick={handleFilterReset} className="shrink-0">
