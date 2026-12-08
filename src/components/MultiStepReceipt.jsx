@@ -27,6 +27,7 @@ import StepFinal from './receipt-steps/StepFinal.jsx'
 import DatePickerInput from './ui/DatePickerInput.jsx'
 import { getAmcCategoryById, mergeCategoryMinimums } from '../data/mf_amc_categories'
 import { getReceiptProductCategoryLabel } from '../utils/categoryMapping'
+import { computeBondMaturityDate } from '../utils/bondMaturity'
 
 // import investorsData from '../data/investors.json' // Removed - too large, using optimized loading instead
 // import empData from '../data/empdata.json' // Removed - using backend API instead
@@ -2211,6 +2212,18 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
    */
   const buildNCDBondReceipt = (bondData) => {
     const base = buildBase()
+    const tenureMonthsNum =
+      bondData.bond_tenure_months != null && bondData.bond_tenure_months !== ''
+        ? Number(bondData.bond_tenure_months)
+        : null
+    const validTenureMonths =
+      tenureMonthsNum != null && Number.isFinite(tenureMonthsNum) && tenureMonthsNum > 0
+        ? tenureMonthsNum
+        : null
+    const computedMaturityDate = validTenureMonths != null
+      ? computeBondMaturityDate(base.date, validTenureMonths)
+      : null
+    const resolvedMaturityDate = computedMaturityDate || bondData.bond_maturity_date || null
     
     return {
       ...base,
@@ -2234,12 +2247,9 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
       bond_coupon_rate: bondData.bond_coupon_rate || null,
       bond_face_value: bondData.bond_face_value || null,
       bond_issue_date: bondData.bond_issue_date || null,
-      bond_maturity_date: bondData.bond_maturity_date || null,
-      bond_tenure_months:
-        bondData.bond_tenure_months != null && bondData.bond_tenure_months !== ''
-          ? Number(bondData.bond_tenure_months)
-          : null,
-      renewal_due_date: bondData.bond_maturity_date || null,
+      bond_maturity_date: resolvedMaturityDate,
+      bond_tenure_months: validTenureMonths,
+      renewal_due_date: resolvedMaturityDate,
       
       // NCD/Bond Transaction details
       bond_transaction_type: bondData.bond_transaction_type || null,
@@ -2882,6 +2892,7 @@ export default function MultiStepReceipt({ draftData = null, draftId = null }) {
           issuer={ncdBondIssuerSeed}
           scheme={ncdBondSchemeSeed}
           initialData={bondDetailsSeed}
+          receiptDate={new Date().toISOString().slice(0, 10)}
         />
       )}
 

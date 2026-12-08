@@ -8,6 +8,7 @@ import { ReportShell, ReportDataTable } from '../features/analytics/components/R
 import { ReportPagination } from '../features/analytics/components/ReportPagination.jsx'
 import { ReportFilterBar } from '../features/analytics/components/ReportFilterBar.jsx'
 import { BranchCategoryMatrixTable } from '../features/analytics/components/BranchCategoryMatrixTable.jsx'
+import { BranchCcReportTable } from '../features/analytics/components/BranchCcReportTable.jsx'
 import { getReportMeta, getInitialReportFilters, RECEIPT_ERROR_TYPE_LABELS } from '../features/analytics/report-meta.js'
 import { Button } from '../components/ui/Button.jsx'
 import { downloadReportFile } from '../features/analytics/lib/report-download.js'
@@ -1158,6 +1159,79 @@ export default function AnalyticsReportPage() {
     )
   }
 
+  if (reportSlug === 'branch-cc-report') {
+    const summaryCards = [
+      {
+        label: 'Total Branches',
+        value: formatMoney(payload?.totals?.total_branches ?? (payload?.rows || []).length)
+      },
+      {
+        label: 'Total Receipts',
+        value: formatMoney(payload?.totals?.total_receipts ?? 0)
+      },
+      {
+        label: 'Total CC Collection',
+        value: new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(payload?.totals?.total_cc ?? 0))
+      }
+    ]
+
+    return (
+      <ReportShell
+        title={meta.title}
+        description={meta.description}
+        summaryCards={summaryCards}
+        filters={
+          <ReportFilterBar
+            {...f}
+            {...appliedFilterHint}
+            onChange={patchFilters}
+            onApply={apply}
+            onReset={resetFilters}
+            token={token}
+            filterProfile={meta.filterProfile}
+            dateBasisOptions={meta.dateBasisOptions}
+            branchOptions={branchOptions}
+            rmOptions={rmOptions}
+            schemeCategoryOptions={schemeCategoryOptions}
+            schemeCategoriesLoading={schemeCategoriesLoading}
+            showIncludePending
+            allowedFilters={isAdminReport ? ['branch_codes', 'emp_codes'] : scope.allowedFilters}
+          />
+        }
+        actions={
+          <>
+            <Button variant="secondary" asChild>
+              <Link to="/analytics">Back</Link>
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => exportReport('csv').catch((e) => setErr(e.message))}>
+              Export CSV
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => exportReport('xlsx').catch((e) => setErr(e.message))}>
+              Export Excel
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => exportReport('pdf').catch((e) => setErr(e.message))}>
+              Export PDF
+            </Button>
+          </>
+        }
+      >
+        {err && (
+          <div className="rounded-xl border border-[var(--error)]/40 bg-[var(--error-muted)] px-4 py-3 text-sm text-[var(--error)]">
+            {err}
+          </div>
+        )}
+        {loading && (
+          <div className="p-8 text-center text-sm text-[var(--dashboard-muted)]">
+            Loading Branch CC Report…
+          </div>
+        )}
+        {!loading && (
+          <BranchCcReportTable payload={payload} />
+        )}
+      </ReportShell>
+    )
+  }
+
   if (reportSlug === 'mis-summary') {
     const chartData = (payload?.product_summary || []).map((r) => ({
       name: formatProductCategory(r.product_type),
@@ -1405,7 +1479,6 @@ export default function AnalyticsReportPage() {
         ch.accessor('investor_name', { header: 'Investor' }),
         ch.accessor('issuer', { header: 'Issuer' }),
         ch.accessor('scheme_name', { header: 'Scheme' }),
-        ch.accessor('period', { header: 'Period', cell: (c) => formatReportCell(c.getValue()) }),
         ch.accessor('months', {
           header: 'Months',
           cell: (c) => {
@@ -1414,14 +1487,6 @@ export default function AnalyticsReportPage() {
             return String(v)
           }
         }),
-        ch.accessor('sip_start_date', { header: 'SIP Start', cell: (c) => formatReportDate(c.getValue()) }),
-        ch.accessor('sip_end_date', { header: 'SIP End', cell: (c) => formatReportDate(c.getValue()) }),
-        ch.accessor((row) => row.maturity_date ?? row.fd_maturity_date, {
-          id: 'maturity_date',
-          header: 'Maturity date',
-          cell: (c) => formatReportDate(c.getValue())
-        }),
-        ch.accessor('fd_tenure', { header: 'FD Tenure', cell: (c) => formatReportCell(c.getValue()) }),
         ch.accessor('transaction_type', {
           header: 'Txn type',
           cell: (c) => formatTxnType(c.getValue())
@@ -1703,7 +1768,6 @@ export default function AnalyticsReportPage() {
       ch.accessor('product_category', { header: 'Product Category', cell: (c) => formatProductCategory(c.getValue()) }),
       ch.accessor('issuer', { header: 'Issuer' }),
       ch.accessor('scheme_name', { header: 'Scheme' }),
-      ch.accessor('period', { header: 'Tenure/Period', cell: (c) => formatReportCell(c.getValue()) }),
       ch.accessor('months', { header: 'Month', cell: (c) => formatReportCell(c.getValue()) }),
       ch.accessor('type', { header: 'Type' }),
       ch.accessor('fd_payout_frequency', { header: 'FD Payout' }),

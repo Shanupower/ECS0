@@ -112,7 +112,15 @@ function getAnalyticsDatePresets() {
   const last6mDate = new Date(now)
   last6mDate.setMonth(last6mDate.getMonth() - 6)
 
+  const todayStr = fmt(now)
+
   return [
+    {
+      id: 'today',
+      label: 'Today',
+      from: todayStr,
+      to: todayStr
+    },
     {
       id: 'this_month',
       label: 'This Month',

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react'
 import DatePickerInput from '../ui/DatePickerInput.jsx'
 import { blockWheelOnNumberInput } from '../../utils/blockWheelOnNumberInput.js'
+import { computeBondMaturityDate } from '../../utils/bondMaturity.js'
 
-export default function StepNCDBondDetails({ onBack, onNext, token, issuer, scheme, initialData }) {
+export default function StepNCDBondDetails({ onBack, onNext, token, issuer, scheme, initialData, receiptDate }) {
   const todayYyyyMmDd = new Date().toISOString().split('T')[0]
+  const effectiveReceiptDate = receiptDate || todayYyyyMmDd
   const [transactionType, setTransactionType] = useState(initialData?.transactionType || 'Purchase')
   const [numberOfUnits, setNumberOfUnits] = useState(initialData?.numberOfUnits || '')
   const [investmentAmount, setInvestmentAmount] = useState(initialData?.investmentAmount || '')
@@ -36,6 +38,12 @@ export default function StepNCDBondDetails({ onBack, onNext, token, issuer, sche
     }
   }
 
+  const resolvedTenureMonths =
+    tenureMonths !== '' && tenureMonths != null
+      ? Number(tenureMonths)
+      : (scheme?.tenure_months != null && scheme?.tenure_months !== '' ? Number(scheme.tenure_months) : null)
+  const computedMaturityDate = computeBondMaturityDate(effectiveReceiptDate, resolvedTenureMonths)
+
   const handleNext = () => {
     const issuer_key = issuer?._key || issuer?.issuer_key
     const bondData = {
@@ -50,11 +58,11 @@ export default function StepNCDBondDetails({ onBack, onNext, token, issuer, sche
       bond_coupon_rate: scheme.coupon_rate,
       bond_face_value: scheme.face_value,
       bond_issue_date: scheme.issue_date,
-      bond_maturity_date: scheme.maturity_date || null,
+      bond_maturity_date: computedMaturityDate || scheme.maturity_date || null,
       bond_tenure_months:
-        tenureMonths !== '' && tenureMonths != null
-          ? Number(tenureMonths)
-          : (scheme.tenure_months != null && scheme.tenure_months !== '' ? Number(scheme.tenure_months) : null),
+        resolvedTenureMonths != null && Number.isFinite(resolvedTenureMonths) && resolvedTenureMonths > 0
+          ? resolvedTenureMonths
+          : null,
       bond_transaction_type: transactionType,
       bond_number_of_units: numberOfUnits ? parseFloat(numberOfUnits) : null,
       bond_investment_amount: investmentAmount ? parseFloat(investmentAmount) : null,
@@ -132,6 +140,12 @@ export default function StepNCDBondDetails({ onBack, onNext, token, issuer, sche
             placeholder="e.g. 36"
             className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
+          {computedMaturityDate && (
+            <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+              Calculated Maturity Date (from receipt date {effectiveReceiptDate}):{' '}
+              <span className="font-semibold text-gray-900 dark:text-gray-100">{computedMaturityDate}</span>
+            </p>
+          )}
         </div>
 
         <div>
