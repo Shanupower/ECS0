@@ -30,8 +30,27 @@ export function getCategoryDisplayName(categoryCode) {
   return categoryDisplayNames[categoryCode] || categoryCode
 }
 
+export function isNcdReceipt(receipt) {
+  if (!receipt) return false
+  const pc = String(receipt.product_category || receipt.product?.category || '').trim().toUpperCase()
+  if (pc === 'NCD') return true
+  if (pc !== 'BOND') return false
+  const issuerType = String(
+    receipt.bond_issuer_type ??
+    receipt.product_details?.bond?.issuer?.type ??
+    receipt.issuer_category ??
+    ''
+  ).trim().toLowerCase()
+  if (issuerType === 'ncd') return true
+  const cat = String(receipt.bond_category ?? receipt.product_details?.bond?.scheme?.category ?? '').trim()
+  const sub = String(receipt.bond_sub_category ?? receipt.product_details?.bond?.scheme?.sub_category ?? '').trim()
+  const scheme = String(receipt.bond_scheme_name ?? receipt.product_details?.bond?.scheme?.name ?? receipt.scheme_name ?? '').trim()
+  return /\bncd\b/i.test(cat) || /\bncd\b/i.test(sub) || /\bncd\b/i.test(scheme)
+}
+
 /**
- * Product line for history / preview when mf_amc_category refines regulatory bucket (AIF, SIF, etc.).
+ * Product line for history / preview when mf_amc_category refines regulatory bucket (AIF, SIF, etc.)
+ * or when a BOND receipt is specifically an NCD.
  * @param {Record<string, unknown>|null|undefined} receipt
  */
 export function getReceiptProductCategoryLabel(receipt) {
@@ -47,6 +66,9 @@ export function getReceiptProductCategoryLabel(receipt) {
   }
   if (MF_FAMILY.has(String(pc))) {
     return 'Mutual Funds'
+  }
+  if (isNcdReceipt(receipt)) {
+    return 'NCD'
   }
   return getCategoryDisplayName(pc)
 }

@@ -3,7 +3,7 @@ import { FiRefreshCw, FiDownload, FiBarChart2, FiAlertOctagon, FiUser } from 're
 import { api } from '../api'
 import { useAuth } from '../context/AuthContext'
 import DatePickerInput from '../components/ui/DatePickerInput.jsx'
-import { downloadBlob, rowsFromObjects, rowsToCsv } from '../features/analytics/lib/report-download.js'
+import { downloadXlsxTable, rowsFromObjects } from '../features/analytics/lib/report-download.js'
 
 export default function TasksReportsPage() {
   const { token } = useAuth()
@@ -38,20 +38,26 @@ export default function TasksReportsPage() {
     return arr.reduce((m, r) => Math.max(m, r.count || 0), 0) || 1
   }, [data])
 
-  const exportCsv = () => {
-    if (!data) return
+  const exportCompletionExcel = async () => {
+    if (!data || !token) return
     const cols = [{ key: 'day', label: 'Day' }, { key: 'count', label: 'Completed' }]
     const { headers, dataRows } = rowsFromObjects(data.completion_by_day || [], cols)
-    const csv = rowsToCsv(headers, dataRows, {
-      reportTitle: 'Tasks Completion Trend',
-      from,
-      to
-    })
-    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `tasks-completion-${from}-to-${to}.csv`)
+    try {
+      await downloadXlsxTable(token, {
+        filename: `tasks-completion-${from}-to-${to}.xlsx`,
+        reportTitle: 'Tasks Completion Trend',
+        from,
+        to,
+        headers,
+        rows: dataRows
+      })
+    } catch (err) {
+      console.error('Tasks completion export failed:', err?.message)
+    }
   }
 
-  const exportWorkload = () => {
-    if (!data) return
+  const exportWorkloadExcel = async () => {
+    if (!data || !token) return
     const cols = [
       { key: 'assignee', label: 'Assignee' },
       { key: 'total', label: 'Open' },
@@ -59,12 +65,18 @@ export default function TasksReportsPage() {
       { key: 'sla_breached', label: 'SLA breached' }
     ]
     const { headers, dataRows } = rowsFromObjects(data.workload || [], cols)
-    const csv = rowsToCsv(headers, dataRows, {
-      reportTitle: 'Tasks Workload',
-      from,
-      to
-    })
-    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `tasks-workload-${from}-to-${to}.csv`)
+    try {
+      await downloadXlsxTable(token, {
+        filename: `tasks-workload-${from}-to-${to}.xlsx`,
+        reportTitle: 'Tasks Workload',
+        from,
+        to,
+        headers,
+        rows: dataRows
+      })
+    } catch (err) {
+      console.error('Tasks workload export failed:', err?.message)
+    }
   }
 
   return (
@@ -113,8 +125,8 @@ export default function TasksReportsPage() {
       <section className="rounded-xl border border-[var(--stroke)] bg-[var(--card-bg)] p-4">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Completion trend</h2>
-          <button onClick={exportCsv} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1">
-            <FiDownload className="w-3 h-3" /> CSV
+          <button onClick={exportCompletionExcel} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1">
+            <FiDownload className="w-3 h-3" /> Excel
           </button>
         </div>
         <MiniBars rows={data?.completion_by_day || []} max={maxCompletion} color="#10b981" />
@@ -132,8 +144,8 @@ export default function TasksReportsPage() {
       <section className="rounded-xl border border-[var(--stroke)] bg-[var(--card-bg)] p-4">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-1"><FiUser className="w-4 h-4" /> Workload matrix (top 20)</h2>
-          <button onClick={exportWorkload} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1">
-            <FiDownload className="w-3 h-3" /> CSV
+          <button onClick={exportWorkloadExcel} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1">
+            <FiDownload className="w-3 h-3" /> Excel
           </button>
         </div>
         <div className="overflow-x-auto">

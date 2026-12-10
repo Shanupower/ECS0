@@ -378,6 +378,8 @@ export function normalizeReceiptFields(receipt) {
   normalized.bond_issuer_type = getValue('product_details.bond.issuer.type', 'bond_issuer_type', 'bondIssuerType')
   normalized.bond_scheme_id = getValue('product_details.bond.scheme.id', 'bond_scheme_id', 'bondSchemeId')
   normalized.bond_scheme_name = getValue('product_details.bond.scheme.name', 'bond_scheme_name', 'bondSchemeName', 'scheme_name', 'schemeName')
+  normalized.bond_category = getValue('product_details.bond.scheme.category', 'bond_category', 'bondCategory')
+  normalized.bond_sub_category = getValue('product_details.bond.scheme.sub_category', 'bond_sub_category', 'bondSubCategory')
   normalized.bond_isin = getValue('product_details.bond.scheme.isin', 'bond_isin', 'bondIsin')
   normalized.bond_coupon_rate = getValue('product_details.bond.instrument.coupon_rate', 'bond_coupon_rate', 'bondCouponRate', 'roi_percent', 'roiPercent')
   normalized.bond_face_value = getValue('product_details.bond.instrument.face_value', 'bond_face_value', 'bondFaceValue')

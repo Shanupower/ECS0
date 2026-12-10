@@ -865,14 +865,6 @@ export default function AnalyticsReportPage() {
               type="button"
               variant="secondary"
               disabled={!canRunCustomerDetailReport(appliedF)}
-              onClick={() => exportReport('csv').catch((e) => setErr(e.message))}
-            >
-              Export CSV
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={!canRunCustomerDetailReport(appliedF)}
               onClick={() => exportReport('xlsx').catch((e) => setErr(e.message))}
             >
               Export Excel
@@ -1130,9 +1122,6 @@ export default function AnalyticsReportPage() {
             <Button variant="secondary" asChild>
               <Link to="/analytics">Back</Link>
             </Button>
-            <Button type="button" variant="secondary" onClick={() => exportReport('csv').catch((e) => setErr(e.message))}>
-              Export CSV
-            </Button>
             <Button type="button" variant="secondary" onClick={() => exportReport('xlsx').catch((e) => setErr(e.message))}>
               Export Excel
             </Button>
@@ -1203,9 +1192,6 @@ export default function AnalyticsReportPage() {
             <Button variant="secondary" asChild>
               <Link to="/analytics">Back</Link>
             </Button>
-            <Button type="button" variant="secondary" onClick={() => exportReport('csv').catch((e) => setErr(e.message))}>
-              Export CSV
-            </Button>
             <Button type="button" variant="secondary" onClick={() => exportReport('xlsx').catch((e) => setErr(e.message))}>
               Export Excel
             </Button>
@@ -1263,9 +1249,6 @@ export default function AnalyticsReportPage() {
           <>
             <Button variant="secondary" asChild>
               <Link to="/analytics">Back</Link>
-            </Button>
-            <Button type="button" variant="secondary" onClick={() => exportReport('csv').catch((e) => setErr(e.message))}>
-              Export CSV
             </Button>
             <Button type="button" variant="secondary" onClick={() => exportReport('xlsx').catch((e) => setErr(e.message))}>
               Export Excel
@@ -1915,11 +1898,6 @@ export default function AnalyticsReportPage() {
           <Button variant="secondary" asChild>
             <Link to="/analytics">Back</Link>
           </Button>
-          {reportSlug !== 'nfo-report' && (
-            <Button type="button" variant="secondary" onClick={() => exportReport('csv').catch((e) => setErr(e.message))}>
-              Export CSV
-            </Button>
-          )}
           <Button type="button" variant="secondary" onClick={() => exportReport('xlsx').catch((e) => setErr(e.message))}>
             Export Excel
           </Button>
