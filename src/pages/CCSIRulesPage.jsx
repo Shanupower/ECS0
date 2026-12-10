@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { api } from '../api'
 import { Modal } from '../components/ui/Modal'
+import { downloadXlsxTable } from '../features/analytics/lib/report-download.js'
 
 export const MAIN_CATEGORIES = [
   { value: 'MF', shortLabel: 'MF', label: 'Mutual Funds (MF)' },
@@ -310,7 +311,7 @@ export function CCSIRulesView() {
     }
   }
 
-  // Export rules to CSV
+  // Export rules to Excel
   const handleExportRules = async () => {
     setExporting(true)
     try {
@@ -335,28 +336,24 @@ export function CCSIRulesView() {
         'Description'
       ]
       const rows = exportRulesList.map(r => [
-        `"${r.category || 'MF'}"`,
-        `"${r.txn_type || '*'}"`,
-        `"${r.cc_type || 'percentage'}"`,
+        r.category || 'MF',
+        r.txn_type || '*',
+        r.cc_type || 'percentage',
         r.cc_value ?? 0,
-        `"${r.si_type || 'percentage'}"`,
+        r.si_type || 'percentage',
         r.si_value ?? 0,
-        `"${r.stp_base || 'corpus'}"`,
+        r.stp_base || 'corpus',
         r.min_amount ?? 0,
         r.max_amount != null && r.max_amount !== '' ? r.max_amount : '',
         r.is_active !== false ? 'Active' : 'Inactive',
-        `"${(r.description || '').replace(/"/g, '""')}"`
+        r.description || ''
       ])
-      const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n')
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `cc_si_rules_export_${new Date().toISOString().split('T')[0]}.csv`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
+      await downloadXlsxTable(token, {
+        filename: 'cc_si_rules_export',
+        reportTitle: 'CC & SI Rules',
+        headers,
+        rows
+      })
     } catch (err) {
       alert('Failed to export rules: ' + (err.message || String(err)))
     } finally {

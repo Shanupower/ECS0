@@ -6,7 +6,7 @@ export default function HubActionStrip({ branchCode, token, exportRange }) {
   const [exporting, setExporting] = useState(false)
   const tx = branchCode ? `/transactions?branch=${encodeURIComponent(branchCode)}` : '/transactions'
 
-  const downloadReceiptsCsv = async () => {
+  const downloadReceiptsExcel = async () => {
     if (!token) return
     setExporting(true)
     try {
@@ -15,6 +15,7 @@ export default function HubActionStrip({ branchCode, token, exportRange }) {
       if (exportRange?.from) params.set('from', exportRange.from)
       if (exportRange?.to) params.set('to', exportRange.to)
       if (branchCode) params.set('branch_code', branchCode)
+      params.set('format', 'xlsx')
       const qs = params.toString()
       const url = `${base}/api/export/receipts${qs ? `?${qs}` : ''}`
       const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
@@ -23,7 +24,7 @@ export default function HubActionStrip({ branchCode, token, exportRange }) {
       const downloadUrl = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = downloadUrl
-      link.setAttribute('download', 'receipts-export.csv')
+      link.setAttribute('download', 'receipts-export.xlsx')
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
@@ -76,13 +77,13 @@ export default function HubActionStrip({ branchCode, token, exportRange }) {
       {token && (
         <button
           type="button"
-          onClick={downloadReceiptsCsv}
+          onClick={downloadReceiptsExcel}
           disabled={exporting}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--stroke)] bg-[var(--card-bg)] text-[var(--text-secondary)] hover:bg-[var(--card-hover)] disabled:opacity-50"
-          title="Server-generated CSV for the current date range and branch (when set)"
+          title="Server-generated Excel export for the current date range and branch (when set)"
         >
           <FiDownload className="w-3.5 h-3.5" aria-hidden />
-          {exporting ? 'Exporting…' : 'Receipts CSV'}
+          {exporting ? 'Exporting…' : 'Receipts Excel'}
         </button>
       )}
     </nav>

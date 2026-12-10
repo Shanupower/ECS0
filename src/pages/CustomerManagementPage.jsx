@@ -593,7 +593,7 @@ export default function CustomerManagementPage() {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `customers_${new Date().toISOString().split('T')[0]}.csv`
+      a.download = `customers_${new Date().toISOString().split('T')[0]}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
       setSuccess('Customers exported successfully.')
@@ -662,7 +662,7 @@ export default function CustomerManagementPage() {
           <button
             onClick={() => { setShowExportModal(true); setMasterKey(''); setError('') }}
             className="inline-flex items-center px-3 py-2 sm:px-4 border border-[var(--stroke)] bg-[var(--card-bg-opaque)] text-[var(--text-secondary)] hover:bg-[var(--card-hover)] hover:text-[var(--text-primary)] text-xs sm:text-sm font-medium rounded-lg transition-colors duration-200"
-            title="Export customers to CSV (admin + master key required)"
+            title="Export customers to Excel (admin + master key required)"
           >
             <FiDownload className="w-4 h-4 mr-2 flex-shrink-0" />
             Export
@@ -717,7 +717,7 @@ export default function CustomerManagementPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 dark:bg-black/70" onClick={() => setShowExportModal(false)}>
           <div className="bg-[var(--dashboard-card)] rounded-xl shadow-xl max-w-sm w-full p-6 border border-[var(--dashboard-border)]" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-semibold text-[var(--dashboard-text)] mb-2">Export Customers</h3>
-            <p className="text-sm text-[var(--dashboard-muted)] mb-4">Enter master key to download customer details as CSV.</p>
+            <p className="text-sm text-[var(--dashboard-muted)] mb-4">Enter master key to download customer details as Excel.</p>
             <input
               type="password"
               value={masterKey}

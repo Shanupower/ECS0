@@ -307,7 +307,7 @@ export const api={
   exportCustomers:(t,masterKey)=>{
     const headers = { ...authHeaders(t) }
     if (masterKey) headers['X-Master-Key'] = masterKey
-    return fetch(`${BASE}/api/export/customers`, { method: 'GET', headers }).then(async res => {
+    return fetch(`${BASE}/api/export/customers?format=xlsx`, { method: 'GET', headers }).then(async res => {
       if (!res.ok) {
         if (res.status === 401 && tokenExpirationCallback) tokenExpirationCallback()
         const err = await res.json().catch(() => ({}))

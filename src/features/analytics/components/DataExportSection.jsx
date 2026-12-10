@@ -79,9 +79,6 @@ export default function DataExportSection({ token, scope: scopeProp }) {
   const misQuery = () =>
     filtersToReportQuery(f, { page: 1, pageSize: EXPORT_PAGE_SIZE, allowedFilters: scope.allowedFilters })
 
-  const exportMisCsv = () =>
-    runExport('mis-csv', () => downloadReportFile(token, 'mis-transactions', misQuery(), 'csv'))
-
   const exportMisXlsx = () =>
     runExport('mis-xlsx', () => downloadReportFile(token, 'mis-transactions', misQuery(), 'xlsx'))
 
@@ -118,15 +115,7 @@ export default function DataExportSection({ token, scope: scopeProp }) {
         />
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" disabled={busy} onClick={exportMisCsv}>
-            {exporting === 'mis-csv' ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            ) : (
-              <Download className="h-4 w-4" aria-hidden />
-            )}
-            Download CSV
-          </Button>
-          <Button type="button" variant="secondary" disabled={busy} onClick={exportMisXlsx}>
+          <Button type="button" disabled={busy} onClick={exportMisXlsx}>
             {exporting === 'mis-xlsx' ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             ) : (

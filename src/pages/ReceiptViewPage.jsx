@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { FiArrowLeft, FiPrinter, FiDownload, FiFile, FiImage, FiEye, FiShield, FiChevronDown } from 'react-icons/fi'
+import { FiArrowLeft, FiPrinter, FiDownload, FiFile, FiImage, FiEye, FiShield, FiChevronDown, FiUpload, FiPlus, FiTag } from 'react-icons/fi'
 import { useAuth } from '../context/AuthContext'
 import { useAppConfig } from '../context/AppConfigContext'
 import { api } from '../api'
@@ -8,6 +8,7 @@ import { getCategoryDisplayName, getReceiptProductCategoryLabel } from '../utils
 import { normalizeReceiptFields } from '../utils/receiptNormalizer'
 import { effectiveInvestmentAmountForReceipt } from '../utils/receiptAmount'
 import RelatedTasks from './tasks/RelatedTasks'
+import ReceiptDocumentUploadModal from '../components/ReceiptDocumentUploadModal.jsx'
 import { useToast } from '../components/ui'
 import {
   ReceiptActionBar,
@@ -42,6 +43,7 @@ export default function ReceiptViewPage() {
   const [showSubmitModal, setShowSubmitModal] = useState(false)
   const [showCompleteModal, setShowCompleteModal] = useState(false)
   const [showLegacyAdmin, setShowLegacyAdmin] = useState(false)
+  const [showUploadDocsModal, setShowUploadDocsModal] = useState(false)
   const formatDateDisplay = (value) => {
     if (!value) return '—'
     const raw = String(value).trim()
@@ -66,6 +68,8 @@ export default function ReceiptViewPage() {
   useEffect(() => {
     if (receipt && receipt.media_count > 0) {
       loadMediaFiles()
+    } else if (receipt) {
+      setMediaFiles([])
     }
   }, [receipt])
 
@@ -158,6 +162,9 @@ export default function ReceiptViewPage() {
   const isAdminRole = user?.role === 'admin'
   const canActOnCurrentTeam = !!currentTeamFull && Array.isArray(currentTeamFull.member_ids) && myUserId != null && (
     currentTeamFull.member_ids.some((m) => String(m) === String(myUserId))
+  )
+  const canUploadDocs = !!receipt && !receipt.deleted_at && (
+    isAdminRole || receipt.status !== 'Completed'
   )
 
   const runAction = async (fn, successMsg) => {
@@ -1314,12 +1321,26 @@ export default function ReceiptViewPage() {
         </div>
         
         {/* Attached Documents */}
-        {receipt && receipt.media_count > 0 && (
+        {receipt && (
           <div className="mt-8 bg-white dark:bg-dark-800 rounded-2xl shadow-lg border border-gray-200 dark:border-dark-700 p-6">
-            <div className="flex items-center mb-6">
-              <FiFile className="w-5 h-5 text-gray-600 dark:text-gray-400 mr-2" />
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Attached Documents</h3>
-              <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">({receipt.media_count} file{receipt.media_count !== 1 ? 's' : ''})</span>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+              <div className="flex items-center">
+                <FiFile className="w-5 h-5 text-gray-600 dark:text-gray-400 mr-2" />
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Attached Documents</h3>
+                <span className="ml-2 text-sm text-gray-500 dark:text-gray-400">
+                  ({mediaFiles.length || receipt.media_count || 0} file{(mediaFiles.length || receipt.media_count || 0) !== 1 ? 's' : ''})
+                </span>
+              </div>
+              {canUploadDocs && (
+                <button
+                  type="button"
+                  onClick={() => setShowUploadDocsModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors"
+                >
+                  <FiUpload className="w-3.5 h-3.5" />
+                  Upload Documents
+                </button>
+              )}
             </div>
             
             {loadingMedia ? (
@@ -1330,12 +1351,12 @@ export default function ReceiptViewPage() {
             ) : mediaFiles.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {mediaFiles.map((file) => (
-                  <div key={file.id} className="border border-gray-200 dark:border-dark-600 bg-gray-50 dark:bg-dark-700 rounded-xl p-4 hover:shadow-lg transition-all">
-                    <div className="flex items-center mb-3">
+                  <div key={file.id} className="border border-gray-200 dark:border-dark-600 bg-gray-50 dark:bg-dark-700 rounded-xl p-4 hover:shadow-lg transition-all flex flex-col justify-between">
+                    <div className="flex items-start mb-3">
                         {file.mime_type?.startsWith('image/') ? (
-                        <FiImage className="w-5 h-5 text-blue-600 dark:text-blue-400 mr-3 flex-shrink-0" />
+                        <FiImage className="w-5 h-5 text-blue-600 dark:text-blue-400 mr-3 mt-0.5 flex-shrink-0" />
                         ) : (
-                        <FiFile className="w-5 h-5 text-gray-600 dark:text-gray-400 mr-3 flex-shrink-0" />
+                        <FiFile className="w-5 h-5 text-gray-600 dark:text-gray-400 mr-3 mt-0.5 flex-shrink-0" />
                         )}
                         <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 truncate" title={file.original_name}>
@@ -1343,15 +1364,29 @@ export default function ReceiptViewPage() {
                           </p>
                         <p className="text-xs text-gray-500 dark:text-gray-400">
                             {(file.file_size / 1024).toFixed(1)} KB
+                            {file.uploaded_by_name ? ` · ${file.uploaded_by_name}` : ''}
                           </p>
-                        {file.category === 'approval_evidence' && (
-                          <span
-                            className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
-                            title={`Uploaded during ${file.uploaded_during || 'approval'}${file.team_name ? ' · ' + file.team_name : ''}`}
-                          >
-                            <FiShield className="w-3 h-3" />
-                            Approval evidence{file.team_name ? ` · ${file.team_name}` : ''}
-                          </span>
+                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                          {file.doc_label && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                              <FiTag className="w-2.5 h-2.5" />
+                              {file.doc_label}
+                            </span>
+                          )}
+                          {file.category === 'approval_evidence' && (
+                            <span
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
+                              title={`Uploaded during ${file.uploaded_during || 'approval'}${file.team_name ? ' · ' + file.team_name : ''}`}
+                            >
+                              <FiShield className="w-3 h-3" />
+                              Approval evidence{file.team_name ? ` · ${file.team_name}` : ''}
+                            </span>
+                          )}
+                        </div>
+                        {file.doc_note && (
+                          <p className="mt-1.5 text-xs text-gray-600 dark:text-gray-300 line-clamp-2" title={file.doc_note}>
+                            {file.doc_note}
+                          </p>
                         )}
                       </div>
                     </div>
@@ -1378,7 +1413,17 @@ export default function ReceiptViewPage() {
             ) : (
               <div className="text-center py-8">
                 <FiFile className="w-12 h-12 text-gray-400 dark:text-gray-500 mx-auto mb-2" />
-                <p className="text-sm text-gray-500 dark:text-gray-400">No documents found</p>
+                <p className="text-sm text-gray-500 dark:text-gray-400">No documents attached yet</p>
+                {canUploadDocs && (
+                  <button
+                    type="button"
+                    onClick={() => setShowUploadDocsModal(true)}
+                    className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-700/60 transition-colors"
+                  >
+                    <FiPlus className="w-3.5 h-3.5" />
+                    Add Supporting Documents
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1391,6 +1436,16 @@ export default function ReceiptViewPage() {
           </div>
         )}
       </div>
+
+      {/* Additional Documents Upload Modal */}
+      <ReceiptDocumentUploadModal
+        open={showUploadDocsModal}
+        receipt={receipt}
+        existingFiles={mediaFiles}
+        token={token}
+        onClose={() => setShowUploadDocsModal(false)}
+        onUploaded={() => Promise.all([loadReceipt(), loadMediaFiles()])}
+      />
 
       {/* Approval workflow modals */}
       {approvalFlagOn && (

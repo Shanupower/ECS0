@@ -1049,7 +1049,7 @@ export function ReportFilterBar({
             </div>
           </div>
           <p className="mt-2 text-xs text-[var(--dashboard-muted)]">
-            Hide CC/SI affects on-screen reports and downloaded CSV/Excel files.
+            Hide CC/SI affects on-screen reports and downloaded Excel files.
           </p>
         </div>
       )}

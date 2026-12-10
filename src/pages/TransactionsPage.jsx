@@ -8,6 +8,7 @@ import { effectiveInvestmentAmountForReceipt } from '../utils/receiptAmount'
 import { normalizeReceiptsArray } from '../utils/receiptNormalizer'
 import { Card, Button, EmptyState, Skeleton, SegmentedControl, Chip } from '../components/ui'
 import DatePickerInput from '../components/ui/DatePickerInput.jsx'
+import ReceiptDocumentUploadModal from '../components/ReceiptDocumentUploadModal.jsx'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, LineChart, Line, CartesianGrid, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import {
   FiClock,
@@ -37,7 +38,8 @@ import {
   FiTrendingUp,
   FiSave,
   FiUpload,
-  FiUploadCloud
+  FiUploadCloud,
+  FiPlus
 } from 'react-icons/fi'
 import { FaRupeeSign } from 'react-icons/fa'
 
@@ -129,12 +131,9 @@ export default function TransactionsPage() {
   const [loadingDrafts, setLoadingDrafts] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
 
-  // Apology + attach-documents modal state for legacy receipts missing media
-  const [showLegacyDocsModal, setShowLegacyDocsModal] = useState(false)
-  const [legacyReceipt, setLegacyReceipt] = useState(null)
-  const [legacyFiles, setLegacyFiles] = useState([])
-  const [legacyUploadError, setLegacyUploadError] = useState('')
-  const [legacyUploading, setLegacyUploading] = useState(false)
+  // Additional document upload modal state
+  const [showUploadDocsModal, setShowUploadDocsModal] = useState(false)
+  const [uploadDocsReceipt, setUploadDocsReceipt] = useState(null)
 
   // Default manager view to Branch (can toggle back to My).
   useEffect(() => {
@@ -195,60 +194,9 @@ export default function TransactionsPage() {
     setExpandedRows(newExpanded)
   }
 
-  const handleLegacyFilesChange = (event) => {
-    const files = Array.from(event.target.files || [])
-    if (!files.length) return
-
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'application/pdf']
-    const maxSize = 10 * 1024 * 1024 // 10MB per file, matches backend
-
-    const valid = files.filter(file => {
-      if (file.size > maxSize) {
-        setLegacyUploadError(`File ${file.name} is too large. Maximum size is 10MB.`)
-        return false
-      }
-      if (!allowedTypes.includes(file.type)) {
-        setLegacyUploadError(`File ${file.name} has an unsupported format. Please upload images or PDF files.`)
-        return false
-      }
-      return true
-    })
-
-    if (valid.length) {
-      setLegacyUploadError('')
-      setLegacyFiles(prev => [...prev, ...valid])
-    }
-    event.target.value = ''
-  }
-
-  const handleLegacyUpload = async () => {
-    if (!legacyReceipt || !token || !legacyFiles.length) {
-      setLegacyUploadError('Please select at least one document to upload.')
-      return
-    }
-    setLegacyUploading(true)
-    setLegacyUploadError('')
-    try {
-      const receiptId = legacyReceipt._key || legacyReceipt.id
-      const uploadResult = await api.uploadReceiptMedia(token, receiptId, legacyFiles)
-      const uploadedCount = (uploadResult && Array.isArray(uploadResult.files)) ? uploadResult.files.length : legacyFiles.length
-
-      if (uploadedCount < legacyFiles.length) {
-        setLegacyUploadError(`Some documents may not have been saved (saved ${uploadedCount} of ${legacyFiles.length}).`)
-      } else {
-        toast.success('Documents uploaded successfully.')
-        setShowLegacyDocsModal(false)
-        setLegacyFiles([])
-        setLegacyReceipt(null)
-        // Refresh receipts so UI shows new media_files
-        loadReceipts(false)
-      }
-    } catch (err) {
-      console.error('Legacy document upload failed:', err)
-      setLegacyUploadError(err.message || 'Failed to upload documents.')
-    } finally {
-      setLegacyUploading(false)
-    }
+  const openUploadDocsModal = (receipt) => {
+    setUploadDocsReceipt(receipt)
+    setShowUploadDocsModal(true)
   }
 
   const loadSummary = async () => {
@@ -620,6 +568,8 @@ export default function TransactionsPage() {
 
   const canEditReceipt = (receipt) => !receipt?.deleted_at && (isAdmin || getReceiptStatus(receipt) !== 'Completed')
 
+  const canUploadReceiptDocs = (receipt) => !receipt?.deleted_at && (isAdmin || getReceiptStatus(receipt) !== 'Completed')
+
   const handleDelete = async (receiptId, reason = 'deleted by user') => {
     const receipt = receipts.find((r) => (r._key || r.id) === receiptId)
     if (receipt && !canDeleteReceipt(receipt)) {
@@ -748,8 +698,6 @@ export default function TransactionsPage() {
         receipt.product_details?.insurance?.coverage?.policy_term_years ??
         '',
       fd_maturity_date: coerceToYyyyMmDd(receipt.fd_maturity_date),
-      bond_issue_date: coerceToYyyyMmDd(receipt.bond_issue_date),
-      bond_maturity_date: coerceToYyyyMmDd(receipt.bond_maturity_date || receipt.renewal_due_date),
       txn_type: receipt.product_category === 'MF'
         ? (normalizeMfTxnTypeForEdit(receipt.txn_type) || normalizeMfTxnTypeForEdit(mapModeDisplayToTxnType(receipt.mode)) || '')
         : (receipt.txn_type || ''),
@@ -1043,7 +991,7 @@ export default function TransactionsPage() {
     }
   }
 
-  const handleDownloadHistory = async (format = 'csv') => {
+  const handleDownloadHistory = async (format = 'excel') => {
     if (!token) return
     try {
       const txnType = filters.category === 'MF' ? filters.txn_type : ''
@@ -1066,10 +1014,10 @@ export default function TransactionsPage() {
       }
       Object.keys(query).forEach(key => query[key] === undefined && delete query[key])
 
-      if (format === 'csv' || format === 'excel') {
+      if (format === 'excel') {
         const qs = new URLSearchParams({
           ...query,
-          format: format === 'excel' ? 'xlsx' : 'csv'
+          format: 'xlsx'
         }).toString()
 
         const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/export/transactions?${qs}`, {
@@ -1079,29 +1027,16 @@ export default function TransactionsPage() {
         })
         if (!res.ok) throw new Error('Failed to download transaction history')
         const stamp = new Date().toISOString().split('T')[0]
-        if (format === 'excel') {
-          const buf = await res.arrayBuffer()
-          const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-          const url = window.URL.createObjectURL(blob)
-          const link = document.createElement('a')
-          link.href = url
-          link.download = `transactions_${stamp}.xlsx`
-          document.body.appendChild(link)
-          link.click()
-          document.body.removeChild(link)
-          setTimeout(() => window.URL.revokeObjectURL(url), 1000)
-        } else {
-          const buf = await res.arrayBuffer()
-          const blob = new Blob([buf], { type: 'text/csv;charset=utf-8;' })
-          const url = window.URL.createObjectURL(blob)
-          const link = document.createElement('a')
-          link.href = url
-          link.download = `transactions_${stamp}.csv`
-          document.body.appendChild(link)
-          link.click()
-          document.body.removeChild(link)
-          setTimeout(() => window.URL.revokeObjectURL(url), 1000)
-        }
+        const buf = await res.arrayBuffer()
+        const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+        const url = window.URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `transactions_${stamp}.xlsx`
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        setTimeout(() => window.URL.revokeObjectURL(url), 1000)
       } else if (format === 'pdf') {
         // Fetch full filtered dataset for report (not just current paginated page)
         const qs = new URLSearchParams({
@@ -1193,7 +1128,6 @@ export default function TransactionsPage() {
                 <th>Mode</th>
                 <th>Amount</th>
                 <th>CC</th>
-                <th>SI</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -1213,7 +1147,6 @@ export default function TransactionsPage() {
                   <td>${esc(r.mode || '—')}</td>
                   <td>${esc(formatCurrency(effectiveInvestmentAmountForReceipt(r) ?? 0))}</td>
                   <td>${esc(formatCurrency(r.cc || 0))}</td>
-                  <td>${esc(r.si == null ? '—' : formatCurrency(r.si || 0))}</td>
                   <td>${esc(r.status || r.transaction_status || 'Pending')}</td>
                 </tr>
               `).join('')}
@@ -1256,7 +1189,7 @@ export default function TransactionsPage() {
   return (
     <div className="space-y-4 lg:space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center flex-1 min-w-0">
           <FiClock className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--accent)] mr-2 sm:mr-3 flex-shrink-0" />
           <div className="min-w-0">
@@ -1264,43 +1197,26 @@ export default function TransactionsPage() {
             <p className="text-helper mt-0.5 hidden sm:block">View and manage all receipts</p>
           </div>
         </div>
-        <Button variant="secondary" icon={loading ? <FiRefreshCw className="w-4 h-4 animate-spin" /> : <FiRefreshCw className="w-4 h-4" />} onClick={loadReceipts} disabled={loading}>
-          Refresh
-        </Button>
-
-        <div className="relative group">
-          <Button
-            variant="secondary"
-            icon={<FiDownload className="w-4 h-4" />}
-            onClick={() => handleDownloadHistory('csv')}
-            disabled={loading}
-            className="sm:inline-flex"
-          >
-            <span className="hidden sm:inline">Export</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" icon={loading ? <FiRefreshCw className="w-4 h-4 animate-spin" /> : <FiRefreshCw className="w-4 h-4" />} onClick={loadReceipts} disabled={loading}>
+            Refresh
           </Button>
-          <div className="absolute right-0 mt-2 w-48 rounded-card border border-[var(--stroke)] bg-[var(--card-bg)] shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => handleDownloadHistory('csv')}
-              className="w-full text-left px-4 py-2.5 text-body text-[var(--text-primary)] hover:bg-[var(--card-hover)]"
-            >
-              Download CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDownloadHistory('excel')}
-              className="w-full text-left px-4 py-2.5 text-body text-[var(--text-primary)] hover:bg-[var(--card-hover)]"
-            >
-              Download Excel
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDownloadHistory('pdf')}
-              className="w-full text-left px-4 py-2.5 text-body text-[var(--text-primary)] hover:bg-[var(--card-hover)]"
-            >
-              Download PDF Report
-            </button>
-          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => handleDownloadHistory('excel')}
+            disabled={loading}
+          >
+            Export Excel
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => handleDownloadHistory('pdf')}
+            disabled={loading}
+          >
+            Export PDF
+          </Button>
         </div>
       </div>
 
@@ -1913,25 +1829,42 @@ export default function TransactionsPage() {
                     </div>
 
                     {/* Documents */}
-                    {receipt.media_count > 0 && (
+                    {(receipt.media_count > 0 || canUploadReceiptDocs(receipt)) && (
                       <div className="pt-2 border-t border-gray-200 dark:border-dark-700">
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Documents ({receipt.media_count})</p>
-                        <button
-                          onClick={() => {
-                            const receiptId = receipt._key || receipt.id
-                            const firstFile = Array.isArray(receipt.media_files) ? receipt.media_files[0] : null
-                            if (receiptId && firstFile?.id) {
-                              handleViewDocument(receiptId, firstFile.id, firstFile.filename || firstFile.original_name)
-                              return
-                            }
-                            // Fallback for legacy rows where list has media_count but media list isn't loaded.
-                            window.open(`/receipts/${receiptId}`, '_blank')
-                          }}
-                          className="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/40 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60"
-                        >
-                          <FiFile className="w-3.5 h-3.5 mr-1.5" />
-                          View Documents
-                        </button>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                          Documents{receipt.media_count > 0 ? ` (${receipt.media_count})` : ''}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {receipt.media_count > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const receiptId = receipt._key || receipt.id
+                                const firstFile = Array.isArray(receipt.media_files) ? receipt.media_files[0] : null
+                                if (receiptId && firstFile?.id) {
+                                  handleViewDocument(receiptId, firstFile.id, firstFile.filename || firstFile.original_name)
+                                  return
+                                }
+                                // Fallback for legacy rows where list has media_count but media list isn't loaded.
+                                window.open(`/receipts/${receiptId}`, '_blank')
+                              }}
+                              className="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/40 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60"
+                            >
+                              <FiFile className="w-3.5 h-3.5 mr-1.5" />
+                              View Documents
+                            </button>
+                          )}
+                          {canUploadReceiptDocs(receipt) && (
+                            <button
+                              type="button"
+                              onClick={() => openUploadDocsModal(receipt)}
+                              className="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/60 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+                            >
+                              <FiPlus className="w-3.5 h-3.5 mr-1" />
+                              {receipt.media_count > 0 ? 'Add' : 'Add Document'}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
 
@@ -2292,10 +2225,10 @@ export default function TransactionsPage() {
                                         {receipt.entry_mode || (receipt.bank_name ? 'Offline' : (receipt.notes || receipt.channel ? 'Others' : 'Online')) || '—'}
                                       </p>
                                     </div>
-                                    {(receipt.reference_no || receipt.channel || receipt.instrument_no) && (
+                                    {(receipt.reference_no || receipt.channel || receipt.instrument_no || receipt.notes) && (
                                       <div>
                                         <span className="text-gray-500 dark:text-gray-400">{receipt.entry_mode === 'Offline' || receipt.instrument_no ? 'Cheque / Instrument No' : 'Reference No'}</span>
-                                        <p className="font-medium text-gray-900 dark:text-white">{receipt.instrument_no || receipt.reference_no || receipt.channel}</p>
+                                        <p className="font-medium text-gray-900 dark:text-white">{receipt.instrument_no || receipt.reference_no || receipt.channel || receipt.notes}</p>
                                       </div>
                                     )}
                                     {receipt.bank_name && (
@@ -2314,12 +2247,6 @@ export default function TransactionsPage() {
                                       <div>
                                         <span className="text-gray-500 dark:text-gray-400">Date</span>
                                         <p className="font-medium text-gray-900 dark:text-white">{formatPaymentDate(receipt.instrument_date || receipt.txn_date)}</p>
-                                      </div>
-                                    )}
-                                    {receipt.notes && (
-                                      <div className="sm:col-span-2">
-                                        <span className="text-gray-500 dark:text-gray-400">Notes</span>
-                                        <p className="font-medium text-gray-900 dark:text-white">{receipt.notes}</p>
                                       </div>
                                     )}
                                   </div>
@@ -2345,44 +2272,48 @@ export default function TransactionsPage() {
                               {/* Documents Section */}
                               <div className="flex flex-col gap-2 flex-1 min-w-0">
                                 <div className="text-label text-[var(--text-muted)] uppercase tracking-wider">Documents</div>
-                                {receipt.media_files && receipt.media_files.length > 0 ? (
-                                  <div className="flex items-center gap-2">
-                                    {receipt.media_files.map((file, idx) => (
-                                      <button
-                                        key={idx}
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation()
-                                          handleViewDocument(receiptId, file.id, file.filename)
-                                        }}
-                                        className="inline-flex items-center gap-2 rounded-pill px-3 py-2 text-caption font-medium text-[var(--accent)] bg-[var(--accent-muted)] hover:bg-[var(--accent)]/20 border border-[var(--accent)]/30 transition-colors"
-                                        title={`View / Download ${file.original_name || file.filename || 'document'}`}
-                                      >
-                                        <FiFile className="w-4 h-4 flex-shrink-0" />
-                                        View
-                                      </button>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-col gap-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {receipt.media_files && receipt.media_files.length > 0 ? (
+                                    receipt.media_files.map((file, idx) => {
+                                      const tooltipParts = [
+                                        file.original_name || file.filename || 'document',
+                                        file.doc_label ? `[${file.doc_label}]` : '',
+                                        file.doc_note ? `— ${file.doc_note}` : ''
+                                      ].filter(Boolean)
+                                      return (
+                                        <button
+                                          key={file.id || idx}
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            handleViewDocument(receiptId, file.id, file.filename || file.original_name)
+                                          }}
+                                          className="inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-caption font-medium text-[var(--accent)] bg-[var(--accent-muted)] hover:bg-[var(--accent)]/20 border border-[var(--accent)]/30 transition-colors"
+                                          title={`View / Download ${tooltipParts.join(' ')}`}
+                                        >
+                                          <FiFile className="w-4 h-4 flex-shrink-0" />
+                                          <span>{file.doc_label ? `View · ${file.doc_label}` : 'View'}</span>
+                                        </button>
+                                      )
+                                    })
+                                  ) : (
                                     <div className="text-helper text-[var(--text-muted)] italic">No documents attached</div>
-                                    {!receipt.deleted_at && (receipt.status || receipt.transaction_status || 'Pending') === 'Pending' && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation()
-                                          setLegacyReceipt(receipt)
-                                          setLegacyFiles([])
-                                          setLegacyUploadError('')
-                                          setShowLegacyDocsModal(true)
-                                        }}
-                                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
-                                      >
-                                        Add supporting documents
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
+                                  )}
+                                  {canUploadReceiptDocs(receipt) && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        openUploadDocsModal(receipt)
+                                      }}
+                                      className="inline-flex items-center gap-1.5 rounded-pill px-3 py-2 text-caption font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-dashed border-emerald-400/70 dark:border-emerald-500/50 transition-colors"
+                                      title="Upload additional documents to this receipt"
+                                    >
+                                      <FiPlus className="w-4 h-4 flex-shrink-0" />
+                                      <span>{receipt.media_files && receipt.media_files.length > 0 ? 'Add' : 'Add Document'}</span>
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             </div>
                             {/* Actions on their own row for clearer layout */}
@@ -2578,126 +2509,18 @@ export default function TransactionsPage() {
         </div>
       )}
 
-      {/* Legacy Documents Modal (receipts missing media_files) */}
-      {showLegacyDocsModal && legacyReceipt && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-200 dark:border-gray-700">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                    Add supporting documents
-                  </h2>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                    Receipt: {legacyReceipt.receipt_no || legacyReceipt.receiptNo || legacyReceipt._key}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowLegacyDocsModal(false)
-                    setLegacyReceipt(null)
-                    setLegacyFiles([])
-                    setLegacyUploadError('')
-                  }}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
-                >
-                  <FiX className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Upload files <span className="text-red-500 dark:text-red-400">*</span>
-                  </label>
-                  <input
-                    type="file"
-                    multiple
-                    accept="image/*,application/pdf"
-                    onChange={handleLegacyFilesChange}
-                    className="w-full text-sm text-gray-900 dark:text-gray-100 file:mr-4 file:py-2 file:px-4
-                      file:rounded-full file:border-0 file:text-sm file:font-semibold
-                      file:bg-blue-50 dark:file:bg-blue-900/40 file:text-blue-700 dark:file:text-blue-300
-                      hover:file:bg-blue-100 dark:hover:file:bg-blue-900/60"
-                  />
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-                    Allowed: images and PDF. Max size: 10MB per file.
-                  </p>
-                </div>
-
-                {legacyFiles.length > 0 && (
-                  <div className="rounded-lg border border-[var(--stroke)] bg-[var(--card-bg)] p-4">
-                    <div className="text-sm font-semibold text-[var(--text-primary)] mb-2">
-                      Selected files ({legacyFiles.length})
-                    </div>
-                    <div className="max-h-48 overflow-y-auto space-y-2">
-                      {legacyFiles.map((f, idx) => (
-                        <div key={`${f.name}-${idx}`} className="flex items-center justify-between gap-3">
-                          <div className="text-sm text-[var(--text-secondary)] truncate">
-                            {f.name}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLegacyFiles(prev => prev.filter((_, i) => i !== idx))
-                              setLegacyUploadError('')
-                            }}
-                            className="text-xs font-medium text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300"
-                            aria-label={`Remove ${f.name}`}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {legacyUploadError && (
-                  <div className="p-3 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300 text-sm">
-                    {legacyUploadError}
-                  </div>
-                )}
-
-                <div className="flex justify-end space-x-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowLegacyDocsModal(false)
-                      setLegacyReceipt(null)
-                      setLegacyFiles([])
-                      setLegacyUploadError('')
-                    }}
-                    className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-xl text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 font-medium transition-all"
-                    disabled={legacyUploading}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLegacyUpload}
-                    disabled={legacyUploading || legacyFiles.length === 0}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
-                  >
-                    {legacyUploading ? (
-                      <>
-                        <FiRefreshCw className="w-4 h-4 animate-spin" />
-                        Uploading...
-                      </>
-                    ) : (
-                      <>
-                        <FiUpload className="w-4 h-4" />
-                        Upload
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Additional Documents Upload Modal */}
+      <ReceiptDocumentUploadModal
+        open={showUploadDocsModal}
+        receipt={uploadDocsReceipt}
+        existingFiles={uploadDocsReceipt?.media_files || []}
+        token={token}
+        onClose={() => {
+          setShowUploadDocsModal(false)
+          setUploadDocsReceipt(null)
+        }}
+        onUploaded={() => loadReceipts(false)}
+      />
 
       {/* Edit Modal */}
       {showEditModal && selectedReceipt && editData && (
@@ -2843,30 +2666,6 @@ export default function TransactionsPage() {
                       />
                     </div>
                   )}
-                  {selectedReceipt?.product_category === 'BOND' && (
-                    <>
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                          Bond Issue Date
-                        </label>
-                        <DatePickerInput
-                          value={editData.bond_issue_date || ''}
-                          onChange={(v) => setEditData({ ...editData, bond_issue_date: v })}
-                          inputClassName="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                          Bond Maturity Date
-                        </label>
-                        <DatePickerInput
-                          value={editData.bond_maturity_date || ''}
-                          onChange={(v) => setEditData({ ...editData, bond_maturity_date: v })}
-                          inputClassName="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
-                        />
-                      </div>
-                    </>
-                  )}
                   {(editData.txn_type === 'Switch Over' || editData.switch_from_scheme_name || editData.switch_to_scheme_name) && (
                     <>
                       <div>
@@ -2936,17 +2735,6 @@ export default function TransactionsPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Channel
-                    </label>
-                    <input
-                      type="text"
-                      value={editData.transaction_channel}
-                      onChange={(e) => setEditData({ ...editData, transaction_channel: e.target.value })}
-                      className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
                       Transaction Date
                     </label>
                     <DatePickerInput
@@ -2999,23 +2787,13 @@ export default function TransactionsPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Instrument / Cheque Number
+                      Cheque Number
                     </label>
                     <input
                       type="text"
                       value={editData.instrument_no || ''}
                       onChange={(e) => setEditData({ ...editData, instrument_no: e.target.value })}
                       className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Instrument Date
-                    </label>
-                    <DatePickerInput
-                      value={editData.instrument_date || ''}
-                      onChange={(v) => setEditData({ ...editData, instrument_date: v })}
-                      inputClassName="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 focus:border-transparent"
                     />
                   </div>
                 </div>

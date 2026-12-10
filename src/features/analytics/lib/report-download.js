@@ -105,13 +105,39 @@ export async function downloadReportFile(token, path, query, format) {
  * @param {'users' | 'branches'} kind
  */
 export async function downloadExportFile(token, kind) {
-  const res = await fetch(`${BASE}/api/export/${kind}`, {
+  const res = await fetch(`${BASE}/api/export/${kind}?format=xlsx`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {}
   })
   if (!res.ok) throw new Error(await res.text())
   const blob = await res.blob()
   const fromHeader = filenameFromContentDisposition(res.headers.get('Content-Disposition'))
-  downloadBlob(blob, fromHeader || `${kind}-export.csv`)
+  downloadBlob(blob, fromHeader || `${kind}-export.xlsx`)
+}
+
+/**
+ * Generate and download a styled Excel (.xlsx) workbook via the backend ExcelJS exporter.
+ * @param {string} token
+ * @param {{ filename: string, reportTitle?: string, from?: string, to?: string, headers: string[], rows: any[][] }} payload
+ */
+export async function downloadXlsxTable(token, { filename, reportTitle, from, to, headers, rows }) {
+  const res = await fetch(`${BASE}/api/export/xlsx`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify({ filename, reportTitle, from, to, headers, rows })
+  })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    throw new Error(text || 'Failed to generate Excel export')
+  }
+  const blob = await res.blob()
+  const fromHeader = filenameFromContentDisposition(res.headers.get('Content-Disposition'))
+  const fallbackName = filename && filename.toLowerCase().endsWith('.xlsx')
+    ? filename
+    : `${filename || 'export'}.xlsx`
+  downloadBlob(blob, fromHeader || fallbackName)
 }
 
 export function rowsToCsv(headers, rows, meta) {
