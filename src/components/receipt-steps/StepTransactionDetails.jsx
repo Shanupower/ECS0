@@ -62,18 +62,40 @@ export default function StepTransactionDetails({ onBack, onNext, investmentType,
     setValidationError('')
     if (!canProceed()) return
 
+    const isStp = investmentType === 'STP'
+    const isSwitch = investmentType === 'Switch Over'
+    const effectiveInvAmount = isStp ? (stpOriginalAmount || amount) : amount
+    const selectedTargetScheme = (isStp || isSwitch)
+      ? schemes.find(s => s.scheme_code === targetScheme)
+      : null
+
     let evaluatedCC = 0
     let evaluatedSI = 0
     let ruleLabel = ''
 
-    if (token && amount) {
+    if (token && effectiveInvAmount) {
       try {
-        const evalRes = await api.evaluateCCSIRule(token, {
-          category: 'MF',
+        const evalPayload = {
+          category: selectedAmcCategory?.id || selectedAmc?.amc_category || 'MF',
           txn_type: investmentType || 'SIP',
-          amount: Number(amount) || 0,
-          date: startDate || new Date().toISOString()
-        })
+          amount: Number(effectiveInvAmount) || 0,
+          date: startDate || new Date().toISOString(),
+          scheme_code: selectedScheme?.scheme_code || undefined,
+          scheme_name: selectedScheme?.scheme_name || undefined
+        }
+        if (isSwitch) {
+          evalPayload.switch_from_scheme_code = selectedScheme?.scheme_code
+          evalPayload.switch_from_scheme_name = selectedScheme?.scheme_name
+          evalPayload.switch_to_scheme_code = selectedTargetScheme?.scheme_code
+          evalPayload.switch_to_scheme_name = selectedTargetScheme?.scheme_name
+          evalPayload.switch_value = Number(amount) || 0
+        } else if (isStp) {
+          evalPayload.stp_target_scheme_code = selectedTargetScheme?.scheme_code
+          evalPayload.stp_target_scheme_name = selectedTargetScheme?.scheme_name
+          evalPayload.stp_original_amount = Number(stpOriginalAmount) || undefined
+          evalPayload.stp_amount = Number(amount) || undefined
+        }
+        const evalRes = await api.evaluateCCSIRule(token, evalPayload)
         if (evalRes) {
           evaluatedCC = evalRes.cc_amount
           evaluatedSI = evalRes.si_amount
@@ -83,9 +105,6 @@ export default function StepTransactionDetails({ onBack, onNext, investmentType,
         console.warn('Live CC/SI evaluation error:', e)
       }
     }
-
-    const isStp = investmentType === 'STP'
-    const effectiveInvAmount = isStp ? (stpOriginalAmount || amount) : amount
 
     const transactionData = { 
       investment_amount: effectiveInvAmount,
